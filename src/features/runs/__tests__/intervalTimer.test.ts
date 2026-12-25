@@ -103,6 +103,13 @@ describe('intervalTimer', () => {
     expect(snap.totalElapsedMs).toBe(5_000);
   });
 
+  it('pular logo após a fase expirar não pula a fase seguinte', () => {
+    const state = start(createIntervalTimer(phases), T0);
+    const skipped = skipPhase(state, T0 + 10_100); // corrida já terminou, estado ainda não atualizado
+    expect(skipped.phaseIndex).toBe(1);
+    expect(getSnapshot(skipped, T0 + 10_100).phaseRemainingMs).toBe(4_900);
+  });
+
   it('pular fase enquanto pausado mantém pausado na próxima fase', () => {
     let state = start(createIntervalTimer(phases), T0);
     state = pause(state, T0 + 2_000);

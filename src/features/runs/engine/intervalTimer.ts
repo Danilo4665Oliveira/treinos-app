@@ -122,6 +122,8 @@ export function resume(state: IntervalTimerState, now: number): IntervalTimerSta
 export function skipPhase(state: IntervalTimerState, now: number): IntervalTimerState {
   const ticked = tick(state, now);
   if (ticked.status !== 'running' && ticked.status !== 'paused') return ticked;
+  // A fase que o usuário quis pular já terminou sozinha: não pula a seguinte.
+  if (ticked.phaseIndex !== state.phaseIndex) return ticked;
 
   const completedPhasesMs = ticked.completedPhasesMs + currentPhaseElapsed(ticked, now);
   if (ticked.phaseIndex >= ticked.phases.length - 1) {
