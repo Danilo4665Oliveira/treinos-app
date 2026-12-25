@@ -1,76 +1,64 @@
-import { apiRequest } from './api';
-import { tokenStorage } from './tokenStorage';
+import { parseAuthResponse, parseSessionResponse, type AuthUser } from '@/features/account/parsers';
+
+import { apiRequest, ApiError } from './api';
+import { hasSessionCookie } from './cookies';
+import { sessionStore } from './sessionStore';
 
 /**
- * Autenticação contra o better-auth da bootcamp-treinos-api.
- *
- * Endpoints padrão do better-auth (montado em /api/auth):
- *   POST /api/auth/sign-up/email   { name, email, password }
- *   POST /api/auth/sign-in/email   { email, password }
- *   GET  /api/auth/get-session
- *   POST /api/auth/sign-out
- *
- * Em mobile não há cookies de navegador, então usamos o token da sessão como
- * `Authorization: Bearer` (requer o plugin `bearer()` do better-auth no backend,
- * que devolve o token no header `set-auth-token`). Alternativa futura:
- * `@better-auth/expo` + `expoClient` no app e `expo()` no servidor.
+ * Autenticação no better-auth da bootcamp-treinos-api (montado em /api/auth, sessão por cookie):
+ *   POST /api/auth/sign-up/email   { name, email, password } → { token, user } + set-cookie
+ *   POST /api/auth/sign-in/email   { email, password }       → { redirect, token, user } + set-cookie
+ *   GET  /api/auth/get-session                               → { session, user } | null
+ *   POST /api/auth/sign-out        {}                        → { success } (exige Origin confiável)
+ * O cookie assinado `better-auth.session_token` é guardado e reenviado pelo `apiRequest`.
  */
 
-export interface AuthUser {
-  id: string;
-  name: string;
-  email: string;
-  image?: string | null;
+export type { AuthUser } from '@/features/account/parsers';
+
+async function ensureSessionCookie() {
+  if (!hasSessionCookie(await sessionStore.getCookies(), Date.now())) {
+    throw new ApiError('O servidor não devolveu o cookie de sessão. Verifique a URL da API.', 0, 'NO_SESSION_COOKIE');
+  }
 }
 
-interface AuthResponse {
-  token?: string | null;
-  user: AuthUser;
+async function authenticate(path: string, body: Record<string, string>): Promise<AuthUser> {
+  await sessionStore.clear();
+  const { data } = await apiRequest(path, { method: 'POST', body, auth: false });
+  const user = parseAuthResponse(data);
+  await ensureSessionCookie();
+  await sessionStore.setUser(user);
+  return user;
 }
 
-interface SessionResponse {
-  user: AuthUser;
-  session: { token?: string; expiresAt: string };
+export function signInWithEmail(email: string, password: string): Promise<AuthUser> {
+  return authenticate('/api/auth/sign-in/email', { email, password });
 }
 
-const AUTH_PREFIX = '/api/auth';
-
-async function persistToken(headers: Headers, body: AuthResponse) {
-  const token = headers.get('set-auth-token') ?? body.token;
-  if (token) await tokenStorage.set(token);
+export function signUpWithEmail(name: string, email: string, password: string): Promise<AuthUser> {
+  return authenticate('/api/auth/sign-up/email', { name, email, password });
 }
 
-export async function signInWithEmail(email: string, password: string): Promise<AuthUser> {
-  const { data, headers } = await apiRequest<AuthResponse>(`${AUTH_PREFIX}/sign-in/email`, {
-    method: 'POST',
-    body: { email, password },
-    auth: false,
-  });
-  await persistToken(headers, data);
-  return data.user;
+export async function hasStoredSession(): Promise<boolean> {
+  return hasSessionCookie(await sessionStore.getCookies(), Date.now());
 }
 
-export async function signUpWithEmail(name: string, email: string, password: string): Promise<AuthUser> {
-  const { data, headers } = await apiRequest<AuthResponse>(`${AUTH_PREFIX}/sign-up/email`, {
-    method: 'POST',
-    body: { name, email, password },
-    auth: false,
-  });
-  await persistToken(headers, data);
-  return data.user;
-}
-
+/** Valida a sessão salva no servidor. `null` = sessão inválida/expirada (cookies apagados). */
 export async function getSession(): Promise<AuthUser | null> {
-  const token = await tokenStorage.get();
-  if (!token) return null;
-  const { data } = await apiRequest<SessionResponse | null>(`${AUTH_PREFIX}/get-session`);
-  return data?.user ?? null;
+  const { data } = await apiRequest('/api/auth/get-session');
+  const session = parseSessionResponse(data);
+  if (!session) {
+    await sessionStore.clear();
+    return null;
+  }
+  await sessionStore.setUser(session.user);
+  return session.user;
 }
 
+/** Revoga a sessão no servidor quando possível; os cookies locais são apagados sempre. */
 export async function signOut(): Promise<void> {
   try {
-    await apiRequest(`${AUTH_PREFIX}/sign-out`, { method: 'POST', body: {} });
+    await apiRequest('/api/auth/sign-out', { method: 'POST', body: {}, auth: true, timeoutMs: 5_000 });
   } finally {
-    await tokenStorage.clear();
+    await sessionStore.clear();
   }
 }
