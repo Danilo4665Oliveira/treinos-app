@@ -175,23 +175,17 @@ export function HeartRateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!manager) return;
     let cancelled = false;
-    let saved: HrDevice | null = null;
+    // Lê o dispositivo salvo a cada tentativa: se o usuário "esqueceu" a cinta, não reconecta.
     const tryAuto = async () => {
+      if (cancelled || target.current) return;
+      const saved = await storage.getJson<HrDevice>(STORAGE_KEY).catch(() => null);
       if (cancelled || !saved || target.current) return;
       if (await hasBlePermissions()) void connectRef.current(saved, true);
     };
     storage
       .getJson<HrDevice>(STORAGE_KEY)
       .then((d) => {
-        if (cancelled || !d) return;
-        saved = d;
-        setSavedDevice(d);
-        manager
-          .state()
-          .then((s) => {
-            if (s === 'PoweredOn') void tryAuto();
-          })
-          .catch(() => {});
+        if (!cancelled && d) setSavedDevice(d);
       })
       .catch(() => {});
     const sub = manager.onStateChange((s) => {
