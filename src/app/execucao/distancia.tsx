@@ -96,7 +96,7 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
   ]);
 
   const finish = useCallback(() => {
-    if (gps.used) {
+    if (gps.used && gps.status === 'ready') {
       const left = Math.max(0, distanceKm - gpsDistanceKm);
       Alert.alert('Encerrar corrida?', `Faltam ${formatKm(Math.round(left * 100) / 100)} para a meta.`, [
         { text: 'Continuar correndo', style: 'cancel' },
@@ -130,7 +130,7 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
         },
       },
     ]);
-  }, [distanceKm, stop, feedback, gps.used, gpsDistanceKm]);
+  }, [distanceKm, stop, feedback, gps.used, gps.status, gpsDistanceKm]);
 
   const requestExit = useCallback(() => {
     if (isActive) finish();
