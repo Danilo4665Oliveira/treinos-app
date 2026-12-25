@@ -52,7 +52,10 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "O FIT.AI usa sua localização durante a corrida para medir distância e ritmo.",
-          "locationAlwaysAndWhenInUsePermission": "O FIT.AI usa sua localização durante a corrida para medir distância e ritmo."
+          "locationAlwaysAndWhenInUsePermission": "O FIT.AI usa sua localização durante a corrida, inclusive com a tela apagada, para medir distância, ritmo e o trajeto.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       "expo-dev-client"
