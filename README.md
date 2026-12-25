@@ -61,15 +61,27 @@ Na corrida por distância, o app usa `expo-location` para medir **distância e r
 - **Filtros:** pontos com precisão pior que 25 m são descartados; deslocamentos menores que 3 m (tremor parado) só contam quando acumulam; saltos com velocidade acima de 12 m/s são descartados (após 3 saltos seguidos, o app reancora sem somar distância). Movimento durante a pausa não conta.
 - **Permissão:** a tela de execução explica o uso e pede a localização **em primeiro plano** (`Permitir localização`). Se o usuário recusar, ou se a localização do aparelho estiver desligada, a corrida segue **só com o cronômetro**, como antes; há atalho para os ajustes quando a permissão estiver bloqueada.
 - **Bateria:** o GPS só fica ligado na tela de execução e é desligado ao terminar a corrida; a tela fica acordada (`expo-keep-awake`).
-- **Background:** o rastreamento é só em primeiro plano. Se o app for para o background, os pontos param e o trecho volta a contar quando o app retorna (a distância desse intervalo é somada em linha reta, se passar nos filtros).
+- **Segundo plano (tela apagada):** depois de liberar a localização, a tela de execução oferece `Permitir em segundo plano` ("Permitir Sempre" no iOS; "Permitir o tempo todo" nos ajustes do Android 11+). Com ela, o GPS roda numa task (`Location.startLocationUpdatesAsync` + `expo-task-manager`) que continua medindo com a tela bloqueada ou com o app em segundo plano; no Android aparece a notificação **"Corrida em andamento"** (serviço em primeiro plano) enquanto a corrida estiver ativa. Se a permissão for recusada, o app usa só o rastreio em primeiro plano (`watchPositionAsync`): com o app em segundo plano os pontos param e o trecho volta a contar ao retornar. A task é encerrada ao terminar/parar a corrida ou fechar a tela, e se encerra sozinha se receber posições sem uma corrida aberta.
 - **Simulador/emulador:** dá para testar com localização simulada (Android Emulator → Extended controls → Location; iOS Simulator → Features → Location).
 
-| Plataforma | Permissão |
-| --- | --- |
-| Android | `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` |
-| iOS | `NSLocationWhenInUseUsageDescription` |
+| Plataforma | Permissão | Uso |
+| --- | --- | --- |
+| Android | `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` | GPS com o app aberto |
+| Android | `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION` | GPS com a tela apagada (com notificação) |
+| iOS | `NSLocationWhenInUseUsageDescription` | GPS com o app aberto |
+| iOS | `NSLocationAlwaysAndWhenInUseUsageDescription` + `UIBackgroundModes: location` | GPS com a tela bloqueada |
 
-Configurado em `app.json` pelo config plugin do `expo-location`.
+Configurado em `app.json` pelo config plugin do `expo-location` (`isIosBackgroundLocationEnabled`, `isAndroidBackgroundLocationEnabled`, `isAndroidForegroundServiceEnabled`). O GPS em segundo plano só funciona no development build (não no Expo Go).
+
+## Mapa do trajeto
+
+Durante a corrida por distância, um mapa mostra o trajeto ao vivo (linha dos pontos de GPS aceitos pelos filtros, quebrada nas pausas). O trajeto é salvo com a corrida e aparece no **detalhe do histórico** e no resumo final.
+
+- **Biblioteca:** `react-native-maps` (Apple Maps no iOS, Google Maps no Android).
+- **iOS:** usa Apple Maps, sem chave.
+- **Android:** precisa de uma chave do **Maps SDK for Android** (Google Cloud Console → APIs e serviços → ative "Maps SDK for Android" → Credenciais → Criar chave de API; recomenda-se restringi-la ao pacote `com.fitai.alunos` + SHA-1 do certificado). Coloque em `GOOGLE_MAPS_API_KEY` no `.env` (builds locais) ou como variável de ambiente do projeto no EAS (expo.dev → projeto → Environment variables, nome `GOOGLE_MAPS_API_KEY`) e **gere o dev build de novo** — a chave entra no `AndroidManifest.xml` pelo `app.config.ts`.
+- **Sem chave:** o app funciona normalmente; no Android o mapa simplesmente não aparece e a corrida mostra só os números.
+- **Armazenamento:** o trajeto é simplificado (Douglas–Peucker com tolerância de 4 m, aumentada se passar de 1.500 pontos) e as coordenadas são arredondadas para ~1 m antes de salvar. Corridas antigas, sem trajeto, continuam abrindo normalmente.
 
 ## Histórico de corridas
 
@@ -118,6 +130,7 @@ Durante a corrida (distância e ciclos) aparecem o BPM atual e a zona (cor + ró
 | Variável | Descrição |
 | --- | --- |
 | `EXPO_PUBLIC_API_URL` | URL base da API `bootcamp-treinos-api` (ex.: `http://192.168.0.10:8080`). |
+| `GOOGLE_MAPS_API_KEY` | Opcional. Chave do Maps SDK for Android, lida no build (ver [Mapa do trajeto](#mapa-do-trajeto)). Exige novo dev build ao mudar. |
 
 - Em dispositivo físico, use o IP da sua máquina na rede local (não `localhost`).
 - A variável é opcional: sem ela o app roda em modo convidado e as corridas funcionam normalmente (são 100% client-side nesta versão).
@@ -145,7 +158,8 @@ src/
     cinta.tsx               # modal de pareamento da cinta
     login.tsx               # login/registro (opcional)
   features/runs/
-    engine/                 # lógica pura: fases, timer intervalado, cronômetro, GPS (distância/ritmo)
+    engine/                 # lógica pura: fases, timer intervalado, cronômetro, GPS (distância/ritmo), trajeto
+    gps/                    # task de localização em segundo plano (expo-task-manager)
     history/                # serialização e repositório local do histórico
     hooks/                  # useIntervalTimer, useStopwatch, useGpsTracker, useNow, feedback
     components/             # UI das corridas

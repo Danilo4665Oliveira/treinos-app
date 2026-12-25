@@ -12,6 +12,8 @@ import { HrSummaryCard } from '@/features/heartRate/components/HrSummaryCard';
 import { useHeartRateRecorder } from '@/features/heartRate/hooks/useHeartRateRecorder';
 import { averagePaceSecPerKm, currentPaceSecPerKm } from '@/features/runs/engine/gpsTrack';
 import { GpsStatusCard } from '@/features/runs/components/GpsStatusCard';
+import { RouteMap } from '@/features/runs/components/RouteMap';
+import { compactRoute } from '@/features/runs/engine/route';
 import { ProgressBar } from '@/features/runs/components/ProgressBar';
 import { RunControls } from '@/features/runs/components/RunControls';
 import { RunSummaryCard } from '@/features/runs/components/RunSummaryCard';
@@ -80,7 +82,13 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
         completed,
         distanceKm,
         heartRate: hr.summary ?? undefined,
-        gps: gps.used ? { distanceKm: Math.round(gpsDistanceKm * 1000) / 1000, avgPaceSecPerKm: avgPace } : undefined,
+        gps: gps.used
+          ? {
+              distanceKm: Math.round(gpsDistanceKm * 1000) / 1000,
+              avgPaceSecPerKm: avgPace,
+              route: compactRoute(gps.route),
+            }
+          : undefined,
       })
       .catch(() => Alert.alert('Não foi possível salvar', 'A corrida não entrou no histórico deste aparelho.'));
   }, [
@@ -91,6 +99,7 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
     distanceKm,
     hr.summary,
     gps.used,
+    gps.route,
     gpsDistanceKm,
     avgPace,
   ]);
@@ -174,6 +183,7 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
                   ]
             }
           />
+          {gps.route.length > 0 ? <RouteMap segments={gps.route} /> : null}
           {hr.summary ? <HrSummaryCard summary={hr.summary} hasZones={hr.settings !== null} /> : null}
           <AppButton title="Concluir" icon="check" size="lg" onPress={() => router.back()} />
         </>
@@ -198,6 +208,8 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
           <HeartRateLive bpm={hr.bpm} zone={hr.zone} status={hr.status} settings={hr.settings} />
 
           <GpsStatusCard gps={gps} />
+
+          {gps.route.length > 0 ? <RouteMap segments={gps.route} live height={200} /> : null}
 
           {gps.used ? (
             <>
