@@ -48,8 +48,13 @@ export function HrProfileForm() {
       return;
     }
     const next = parsed as HrProfile;
-    if (!resolveHrSettings(next)) {
+    const resolved = resolveHrSettings(next);
+    if (!resolved) {
       setMessage('Informe a idade ou a FC máxima.');
+      return;
+    }
+    if (next.restingHr !== null && resolved.restingHr === null) {
+      setMessage(`A FC de repouso deve ser menor que a FC máxima (${resolved.maxHr} bpm).`);
       return;
     }
     await saveProfile(next);
