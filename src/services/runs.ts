@@ -1,37 +1,36 @@
-import type { RunSessionSummary } from '@/features/runs/types';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { apiRequest } from './api';
+import { createLocalRunRepository, type RunRepository } from '@/features/runs/history/runHistoryRepository';
+import type { StoredRun } from '@/features/runs/types';
 
-/**
- * Persistência das sessões de corrida.
- *
- * v1: apenas em memória (client-side). A interface já está pronta para trocar
- * por `apiRunRepository` quando a API expuser um endpoint de corridas.
- */
-export interface RunRepository {
-  save(session: RunSessionSummary): Promise<void>;
-  list(): Promise<RunSessionSummary[]>;
-}
+import { ApiError, apiRequest } from './api';
 
-const memory: RunSessionSummary[] = [];
+export type { RunRepository } from '@/features/runs/history/runHistoryRepository';
 
-export const localRunRepository: RunRepository = {
-  async save(session) {
-    memory.unshift(session);
-  },
-  async list() {
-    return [...memory];
-  },
-};
+/** Histórico salvo no aparelho (AsyncStorage). */
+export const localRunRepository: RunRepository = createLocalRunRepository(AsyncStorage);
 
-/** Implementação futura — o endpoint `/runs` ainda NÃO existe no backend. */
+/** Implementação futura — os endpoints `/runs` ainda NÃO existem no backend. */
 export const apiRunRepository: RunRepository = {
   async save(session) {
-    await apiRequest('/runs', { method: 'POST', body: session });
+    const { data } = await apiRequest<StoredRun>('/runs', { method: 'POST', body: session });
+    return data;
   },
   async list() {
-    const { data } = await apiRequest<RunSessionSummary[]>('/runs');
+    const { data } = await apiRequest<StoredRun[]>('/runs');
     return data;
+  },
+  async get(id) {
+    try {
+      const { data } = await apiRequest<StoredRun>(`/runs/${encodeURIComponent(id)}`);
+      return data;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  async remove(id) {
+    await apiRequest(`/runs/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 };
 
