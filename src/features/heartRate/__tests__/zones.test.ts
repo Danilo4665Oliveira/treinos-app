@@ -46,11 +46,20 @@ describe('zonas de FC', () => {
     expect(zoneForBpm(157, s)?.id).toBe(2);
     expect(zoneForBpm(158, s)?.id).toBe(3);
     expect(zoneRanges(s).map((z) => [z.minBpm, z.maxBpm])).toEqual([
-      [130, 144],
-      [144, 158],
-      [158, 172],
-      [172, 186],
+      [130, 143],
+      [144, 157],
+      [158, 171],
+      [172, 185],
       [186, 200],
     ]);
+  });
+
+  it('faixas exibidas batem com a classificação nos limites', () => {
+    const s = resolveHrSettings({ age: null, maxHr: 189, restingHr: null })!;
+    for (const z of zoneRanges(s)) {
+      expect(zoneForBpm(z.minBpm, s)?.id).toBe(z.id);
+      expect(zoneForBpm(z.maxBpm, s)?.id).toBe(z.id);
+    }
+    expect(zoneRanges(s)[1]?.minBpm).toBe(114);
   });
 });

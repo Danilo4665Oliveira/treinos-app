@@ -96,11 +96,13 @@ export function zoneForBpm(bpm: number, settings: HrSettings, zones: readonly Hr
   return zones.find((z) => pct >= z.minPct && pct < z.maxPct) ?? null;
 }
 
-function bpmAt(pct: number, settings: HrSettings): number {
-  if (settings.restingHr !== null) {
-    return Math.round(settings.restingHr + pct * (settings.maxHr - settings.restingHr));
-  }
-  return Math.round(pct * settings.maxHr);
+/** Menor BPM inteiro cuja intensidade é >= pct (mesmo critério de `zoneForBpm`). */
+function firstBpmAtOrAbove(pct: number, settings: HrSettings): number {
+  const rest = settings.restingHr ?? 0;
+  let bpm = Math.ceil(rest + pct * (settings.maxHr - rest));
+  while (bpm > 0 && intensityOf(bpm - 1, settings) >= pct) bpm--;
+  while (intensityOf(bpm, settings) < pct) bpm++;
+  return bpm;
 }
 
 export interface HrZoneRange extends HrZoneDef {
@@ -110,5 +112,12 @@ export interface HrZoneRange extends HrZoneDef {
 
 /** Faixas de BPM de cada zona para os parâmetros informados. */
 export function zoneRanges(settings: HrSettings, zones: readonly HrZoneDef[] = HR_ZONES): HrZoneRange[] {
-  return zones.map((z) => ({ ...z, minBpm: bpmAt(z.minPct, settings), maxBpm: bpmAt(z.maxPct, settings) }));
+  return zones.map((z, i) => {
+    const next = zones[i + 1];
+    return {
+      ...z,
+      minBpm: firstBpmAtOrAbove(z.minPct, settings),
+      maxBpm: next ? firstBpmAtOrAbove(next.minPct, settings) - 1 : settings.maxHr,
+    };
+  });
 }
