@@ -1,3 +1,6 @@
+// Registra a task de GPS em segundo plano antes de qualquer tela (exigência do expo-task-manager).
+import '@/features/runs/gps/backgroundLocation';
+
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
