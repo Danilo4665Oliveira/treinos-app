@@ -1,5 +1,5 @@
 import type { RunSessionSummary, StoredRun } from '../types';
-import { parseRunHistory, serializeRunHistory, sortRunsNewestFirst } from './serialization';
+import { isRoute, parseRunHistory, serializeRunHistory, sortRunsNewestFirst } from './serialization';
 
 /**
  * Persistência das sessões de corrida.
@@ -18,6 +18,7 @@ export interface RunRepository {
 export interface KeyValueStore {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
+  removeItem(key: string): Promise<void>;
 }
 
 export const RUN_HISTORY_KEY = 'fitai.runs.v1';
@@ -36,13 +37,31 @@ export function createLocalRunRepository(
   { key = RUN_HISTORY_KEY, newId = createRunId }: { key?: string; newId?: (startedAt: string) => string } = {},
 ): RunRepository {
   const read = async () => parseRunHistory(await kv.getItem(key));
+  // O trajeto fica numa chave própria por corrida: a lista continua pequena
+  // (no Android cada valor do AsyncStorage precisa caber em ~2 MB para ser lido).
+  const routeKey = (id: string) => `${key}.route.${id}`;
+  const readRoute = async (id: string) => {
+    try {
+      const route: unknown = JSON.parse((await kv.getItem(routeKey(id))) ?? 'null');
+      return isRoute(route) ? route : null;
+    } catch {
+      return null;
+    }
+  };
 
   // Escritas em fila: salvar e apagar ao mesmo tempo não perdem atualizações.
   let queue: Promise<unknown> = Promise.resolve();
-  const update = <T>(fn: (runs: StoredRun[]) => { runs: StoredRun[]; result: T }): Promise<T> => {
+  const update = <T>(
+    fn: (runs: StoredRun[]) => Promise<{ runs: StoredRun[]; result: T }> | { runs: StoredRun[]; result: T },
+  ): Promise<T> => {
     const next = queue.then(async () => {
-      const { runs, result } = fn(await read());
+      const before = await read();
+      const { runs, result } = await fn(before);
       await kv.setItem(key, serializeRunHistory(runs));
+      const kept = new Set(runs.map((r) => r.id));
+      await Promise.all(
+        before.filter((r) => !kept.has(r.id)).map((r) => kv.removeItem(routeKey(r.id)).catch(() => {})),
+      );
       return result;
     });
     queue = next.catch(() => {});
@@ -51,12 +70,18 @@ export function createLocalRunRepository(
 
   return {
     save(session) {
-      return update((runs) => {
+      return update(async (runs) => {
         const ids = new Set(runs.map((r) => r.id));
         let id = newId(session.startedAt);
         while (ids.has(id)) id = newId(session.startedAt);
         const stored: StoredRun = { ...session, id };
-        return { runs: sortRunsNewestFirst([stored, ...runs]).slice(0, MAX_STORED_RUNS), result: stored };
+        let listed = stored;
+        if (session.gps?.route) {
+          const { route, ...gps } = session.gps;
+          if (route.length > 0) await kv.setItem(routeKey(id), JSON.stringify(route));
+          listed = { ...stored, gps };
+        }
+        return { runs: sortRunsNewestFirst([listed, ...runs]).slice(0, MAX_STORED_RUNS), result: stored };
       });
     },
     async list() {
@@ -65,7 +90,10 @@ export function createLocalRunRepository(
     },
     async get(id) {
       await queue;
-      return (await read()).find((r) => r.id === id) ?? null;
+      const run = (await read()).find((r) => r.id === id);
+      if (!run) return null;
+      const route = run.gps && !run.gps.route ? await readRoute(id) : null;
+      return route && run.gps ? { ...run, gps: { ...run.gps, route } } : run;
     },
     remove(id) {
       return update((runs) => ({ runs: runs.filter((r) => r.id !== id), result: undefined }));

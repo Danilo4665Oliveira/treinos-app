@@ -29,7 +29,7 @@ function isHeartRate(v: unknown): boolean {
 const isLatLngPair = (p: unknown): boolean =>
   Array.isArray(p) && p.length === 2 && isNum(p[0]) && Math.abs(p[0]) <= 90 && isNum(p[1]) && Math.abs(p[1]) <= 180;
 
-function isRoute(v: unknown): boolean {
+export function isRoute(v: unknown): v is [number, number][][] {
   return Array.isArray(v) && v.every((s) => Array.isArray(s) && s.every(isLatLngPair));
 }
 

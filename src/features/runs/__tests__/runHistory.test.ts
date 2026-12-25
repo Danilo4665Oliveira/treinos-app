@@ -18,6 +18,9 @@ const memoryStore = (initial: Record<string, string> = {}) => {
     async setItem(key, value) {
       data[key] = value;
     },
+    async removeItem(key) {
+      delete data[key];
+    },
   };
   return kv;
 };
@@ -114,6 +117,23 @@ describe('repositório local', () => {
     expect(kv.data[RUN_HISTORY_KEY]).toBeDefined();
   });
 
+  it('guarda o trajeto numa chave própria, devolve no detalhe e apaga junto', async () => {
+    const kv = memoryStore();
+    const repo = createLocalRunRepository(kv);
+    const saved = await repo.save(session('2026-12-20T10:00:00.000Z', { gps: fullRun.gps }));
+    const routeKey = `${RUN_HISTORY_KEY}.route.${saved.id}`;
+    expect(kv.data[RUN_HISTORY_KEY]).not.toContain('route');
+    expect(JSON.parse(kv.data[routeKey]!)).toEqual(fullRun.gps!.route);
+    expect((await repo.list())[0]?.gps?.route).toBeUndefined();
+    expect(await repo.get(saved.id)).toEqual(saved);
+
+    kv.data[routeKey] = '{corrompido';
+    expect((await repo.get(saved.id))?.gps).toEqual({ distanceKm: 5.012, avgPaceSecPerKm: 359.2 });
+
+    await repo.remove(saved.id);
+    expect(kv.data[routeKey]).toBeUndefined();
+  });
+
   it('persiste entre instâncias (reabrir o app)', async () => {
     const kv = memoryStore();
     const saved = await createLocalRunRepository(kv).save(session('2026-12-20T10:00:00.000Z'));
@@ -147,9 +167,10 @@ describe('repositório local', () => {
       id: `r${i}`,
       ...session(new Date(base + i * 86_400_000).toISOString()),
     }));
-    const kv = memoryStore({ [RUN_HISTORY_KEY]: serializeRunHistory(existing) });
+    const kv = memoryStore({ [RUN_HISTORY_KEY]: serializeRunHistory(existing), [`${RUN_HISTORY_KEY}.route.r0`]: '[]' });
     const repo = createLocalRunRepository(kv);
     const latest = await repo.save(session('2030-01-01T00:00:00.000Z'));
+    expect(kv.data[`${RUN_HISTORY_KEY}.route.r0`]).toBeUndefined();
     const runs = await repo.list();
     expect(runs).toHaveLength(MAX_STORED_RUNS);
     expect(runs[0]?.id).toBe(latest.id);
