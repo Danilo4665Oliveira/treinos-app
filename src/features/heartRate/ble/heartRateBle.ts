@@ -1,4 +1,4 @@
-import { PermissionsAndroid, Platform } from 'react-native';
+import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { BleManager } from 'react-native-ble-plx';
 
 /** Perfil padrão Bluetooth Heart Rate (qualquer cinta BLE padrão, ex.: Magene H64/H303). */
@@ -13,7 +13,7 @@ let manager: BleManager | null | undefined;
  */
 export function getBleManager(): BleManager | null {
   if (manager !== undefined) return manager;
-  if (Platform.OS === 'web') return (manager = null);
+  if (Platform.OS === 'web' || !NativeModules.BlePlx) return (manager = null);
   try {
     manager = new BleManager();
   } catch {
