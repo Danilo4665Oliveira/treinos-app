@@ -44,7 +44,7 @@ function DistanceRun({ distanceKm }: { distanceKm: number }) {
 
   const isActive = stopwatch.status === 'running' || stopwatch.status === 'paused';
   const isEnded = stopwatch.status === 'stopped';
-  const hr = useHeartRateRecorder(stopwatch.status === 'running');
+  const hr = useHeartRateRecorder(stopwatch.status === 'running', stopwatch.state.endedAt);
 
   const saved = useRef(false);
   useEffect(() => {

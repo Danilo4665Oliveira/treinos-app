@@ -69,7 +69,7 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
 
   const isEnded = timer.status === 'finished' || timer.status === 'stopped';
   const isActive = timer.status === 'running' || timer.status === 'paused';
-  const hr = useHeartRateRecorder(timer.status === 'running');
+  const hr = useHeartRateRecorder(timer.status === 'running', timer.state.endedAt);
 
   // Salva o resumo uma única vez ao terminar/parar.
   const saved = useRef(false);
