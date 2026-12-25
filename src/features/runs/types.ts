@@ -52,6 +52,8 @@ export interface GpsRunSummary {
   distanceKm: number;
   /** Ritmo médio em segundos por km; `null` se a distância medida for curta demais. */
   avgPaceSecPerKm: number | null;
+  /** Trajeto simplificado: segmentos de pares [lat, lng] (quebrados nas pausas). */
+  route?: [number, number][][];
 }
 
 /** Corrida salva no histórico local. */

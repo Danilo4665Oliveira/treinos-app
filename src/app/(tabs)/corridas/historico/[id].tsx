@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
@@ -7,7 +7,9 @@ import { Screen } from '@/components/Screen';
 import { Body, Subtitle } from '@/components/Typography';
 import { HrSummaryCard } from '@/features/heartRate/components/HrSummaryCard';
 import { HR_ZONES } from '@/features/heartRate/engine/zones';
+import { RouteMap } from '@/features/runs/components/RouteMap';
 import { RunSummaryCard } from '@/features/runs/components/RunSummaryCard';
+import { expandRoute } from '@/features/runs/engine/route';
 import { runDetailLines, runTitle } from '@/features/runs/history/describeRun';
 import type { StoredRun } from '@/features/runs/types';
 import { runRepository } from '@/services/runs';
@@ -17,6 +19,7 @@ import { formatDateTime } from '@/utils/format';
 export default function RunDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [run, setRun] = useState<StoredRun | null | undefined>(undefined);
+  const route = useMemo(() => (run?.gps?.route ? expandRoute(run.gps.route) : []), [run]);
 
   useEffect(() => {
     let alive = true;
@@ -68,6 +71,7 @@ export default function RunDetailScreen() {
       <Subtitle>{runTitle(run)}</Subtitle>
       <Body>{formatDateTime(run.startedAt)}</Body>
       <RunSummaryCard completed={run.completed} lines={runDetailLines(run)} />
+      {route.length > 0 ? <RouteMap segments={route} height={260} /> : null}
       {run.heartRate ? <HrSummaryCard summary={run.heartRate} hasZones={hasZones} /> : null}
       <AppButton title="Apagar corrida" variant="danger" icon="trash-can-outline" onPress={confirmDelete} />
     </Screen>
