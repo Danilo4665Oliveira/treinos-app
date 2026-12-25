@@ -1,7 +1,5 @@
 import { base64ToBytes, parseHeartRateMeasurement } from '../engine/heartRateMeasurement';
 
-const b64 = (bytes: number[]) => Buffer.from(bytes).toString('base64');
-
 describe('parseHeartRateMeasurement (0x2A37)', () => {
   it('lê BPM em UINT8', () => {
     expect(parseHeartRateMeasurement(Uint8Array.from([0x00, 72]))).toMatchObject({
@@ -36,9 +34,13 @@ describe('parseHeartRateMeasurement (0x2A37)', () => {
 });
 
 describe('base64ToBytes', () => {
-  it('decodifica igual ao Buffer', () => {
-    for (const bytes of [[0x00, 72], [0x01, 0x2c, 0x01], [0x18, 60, 0x10, 0x00, 0x00, 0x04, 0x00, 0x02], [255]]) {
-      expect(Array.from(base64ToBytes(b64(bytes)))).toEqual(bytes);
-    }
+  it('decodifica valores conhecidos', () => {
+    const cases: [string, number[]][] = [
+      ['AEg=', [0x00, 72]],
+      ['ASwB', [0x01, 0x2c, 0x01]],
+      ['GDwQAAAEAAI=', [0x18, 60, 0x10, 0x00, 0x00, 0x04, 0x00, 0x02]],
+      ['/w==', [255]],
+    ];
+    for (const [input, bytes] of cases) expect(Array.from(base64ToBytes(input))).toEqual(bytes);
   });
 });
