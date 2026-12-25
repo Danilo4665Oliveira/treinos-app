@@ -60,7 +60,7 @@ export function HeartRateLive({ bpm, zone, status, settings }: HeartRateLiveProp
         )}
         <Text style={[styles.conn, { color: conn.color }]}>{conn.label}</Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
