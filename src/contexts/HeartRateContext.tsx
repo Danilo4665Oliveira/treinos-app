@@ -117,6 +117,8 @@ export function HeartRateProvider({ children }: { children: ReactNode }) {
       stopScan();
       clearRetry();
       clearSubs();
+      const previous = target.current;
+      if (previous && previous.id !== d.id) manager.cancelDeviceConnection(previous.id).catch(() => {});
       target.current = d;
       setError(null);
       setStatus(auto ? 'reconnecting' : 'connecting');
