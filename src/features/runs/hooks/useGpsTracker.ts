@@ -116,11 +116,7 @@ export function useGpsTracker({ counting, active, targetM, onTargetReached }: Op
               trackRef.current = reanchorGpsTrack(trackRef.current, null);
               pausedRef.current = false;
             }
-            const next = addGpsPoint(
-              trackRef.current,
-              { latitude, longitude, accuracy, at: loc.timestamp },
-              counting,
-            );
+            const next = addGpsPoint(trackRef.current, { latitude, longitude, accuracy, at: loc.timestamp }, counting);
             if (next === trackRef.current) return;
             setEverFixed(true);
             trackRef.current = next;
