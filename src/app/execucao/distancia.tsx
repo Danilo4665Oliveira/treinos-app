@@ -1,0 +1,185 @@
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useKeepAwake } from 'expo-keep-awake';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { AppButton } from '@/components/AppButton';
+import { Screen } from '@/components/Screen';
+import { Label, Subtitle } from '@/components/Typography';
+import { RunControls } from '@/features/runs/components/RunControls';
+import { RunSummaryCard } from '@/features/runs/components/RunSummaryCard';
+import { StatTile } from '@/features/runs/components/StatTile';
+import { useConfirmExit } from '@/features/runs/hooks/useConfirmExit';
+import { useRunFeedback } from '@/features/runs/hooks/useRunFeedback';
+import { useStopwatch } from '@/features/runs/hooks/useStopwatch';
+import { parseDistanceParam } from '@/features/runs/params';
+import { runRepository } from '@/services/runs';
+import { colors, radius, spacing } from '@/theme';
+import { formatDuration, formatKm, formatPace } from '@/utils/format';
+
+export default function DistanceRunScreen() {
+  const params = useLocalSearchParams();
+  const distanceKm = parseDistanceParam(params);
+
+  if (distanceKm === null) {
+    return (
+      <Screen edges={['top', 'bottom', 'left', 'right']}>
+        <Subtitle>Distância inválida</Subtitle>
+        <AppButton title="Voltar" onPress={() => router.back()} />
+      </Screen>
+    );
+  }
+  return <DistanceRun distanceKm={distanceKm} />;
+}
+
+function DistanceRun({ distanceKm }: { distanceKm: number }) {
+  useKeepAwake();
+  const stopwatch = useStopwatch();
+  const feedback = useRunFeedback(false);
+  const [completed, setCompleted] = useState(false);
+
+  const isActive = stopwatch.status === 'running' || stopwatch.status === 'paused';
+  const isEnded = stopwatch.status === 'stopped';
+
+  const saved = useRef(false);
+  useEffect(() => {
+    const { startedAt, endedAt } = stopwatch.state;
+    if (!isEnded || saved.current || startedAt === null) return;
+    saved.current = true;
+    runRepository
+      .save({
+        type: 'distance',
+        startedAt: new Date(startedAt).toISOString(),
+        endedAt: new Date(endedAt ?? Date.now()).toISOString(),
+        totalElapsedMs: stopwatch.elapsedMs,
+        completed,
+        distanceKm,
+      })
+      .catch(() => {});
+  }, [isEnded, stopwatch.state, stopwatch.elapsedMs, completed, distanceKm]);
+
+  const { stop } = stopwatch;
+  const finish = useCallback(() => {
+    Alert.alert('Finalizar corrida', `Você completou ${formatKm(distanceKm)}?`, [
+      { text: 'Continuar correndo', style: 'cancel' },
+      {
+        text: 'Não, encerrar',
+        style: 'destructive',
+        onPress: () => {
+          setCompleted(false);
+          stop();
+        },
+      },
+      {
+        text: 'Sim, concluí!',
+        onPress: () => {
+          setCompleted(true);
+          feedback.finished();
+          stop();
+        },
+      },
+    ]);
+  }, [distanceKm, stop, feedback]);
+
+  const requestExit = useCallback(() => {
+    if (isActive) finish();
+    else router.back();
+  }, [isActive, finish]);
+  useConfirmExit(isActive, requestExit);
+
+  return (
+    <Screen edges={['top', 'bottom', 'left', 'right']} scroll>
+      <View style={styles.topBar}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Fechar" onPress={requestExit} hitSlop={12}>
+          <MaterialCommunityIcons name="close" size={28} color={colors.text} />
+        </Pressable>
+        <Text style={styles.topTitle}>Corrida por distância</Text>
+        <View style={styles.topSpacer} />
+      </View>
+
+      {isEnded ? (
+        <>
+          <RunSummaryCard
+            completed={completed}
+            lines={[
+              { label: 'Distância alvo', value: formatKm(distanceKm) },
+              { label: 'Tempo', value: formatDuration(stopwatch.elapsedMs) },
+              ...(completed ? [{ label: 'Ritmo médio', value: formatPace(stopwatch.elapsedMs, distanceKm) }] : []),
+            ]}
+          />
+          <AppButton title="Concluir" icon="check" size="lg" onPress={() => router.back()} />
+        </>
+      ) : (
+        <>
+          <View style={styles.hero}>
+            <View style={styles.badge}>
+              <MaterialCommunityIcons name="flag-checkered" size={22} color={colors.background} />
+              <Text style={styles.badgeText}>{formatKm(distanceKm)}</Text>
+            </View>
+            <Label>Tempo decorrido</Label>
+            <Text
+              style={[styles.time, stopwatch.status === 'paused' && styles.paused]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {formatDuration(stopwatch.elapsedMs)}
+            </Text>
+            {stopwatch.status === 'paused' ? <Text style={styles.pausedLabel}>PAUSADO</Text> : null}
+          </View>
+
+          <View style={styles.stats}>
+            <StatTile label="Ritmo se concluir agora" value={formatPace(stopwatch.elapsedMs, distanceKm)} />
+          </View>
+
+          <RunControls
+            status={stopwatch.status}
+            onStart={() => {
+              feedback.phaseChange();
+              stopwatch.start();
+            }}
+            onPause={() => {
+              feedback.tap();
+              stopwatch.pause();
+            }}
+            onResume={() => {
+              feedback.tap();
+              stopwatch.resume();
+            }}
+            onStop={finish}
+            stopLabel="Finalizar"
+          />
+        </>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
+  topSpacer: { width: 28 },
+  hero: {
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: 2,
+    borderColor: colors.walk,
+    backgroundColor: `${colors.walk}1F`,
+  },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.walk,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  badgeText: { color: colors.background, fontSize: 20, fontWeight: '900' },
+  time: { color: colors.text, fontSize: 96, fontWeight: '900', fontVariant: ['tabular-nums'], lineHeight: 108 },
+  paused: { opacity: 0.5 },
+  pausedLabel: { color: colors.textMuted, fontWeight: '800', letterSpacing: 3, marginTop: -spacing.sm },
+  stats: { flexDirection: 'row' },
+});
