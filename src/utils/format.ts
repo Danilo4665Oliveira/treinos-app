@@ -27,6 +27,12 @@ export function formatPace(elapsedMs: number, distanceKm: number): string {
   return `${minutes}:${seconds.toString().padStart(2, '0')} /km`;
 }
 
+/** Formata um ritmo em segundos por km (ex.: 330 → "5:30 /km"); `null` vira "--". */
+export function formatPaceSeconds(secPerKm: number | null): string {
+  if (secPerKm === null || !Number.isFinite(secPerKm) || secPerKm <= 0) return '--';
+  return formatPace(secPerKm * 1000, 1);
+}
+
 /** Converte texto digitado (aceita vírgula) em km. Retorna null se inválido. */
 export function parseDistanceKm(input: string): number | null {
   const normalized = input.trim().replace(',', '.');
@@ -38,4 +44,13 @@ export function parseDistanceKm(input: string): number | null {
 
 export function formatKm(km: number): string {
   return `${km.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} km`;
+}
+
+/** Data e hora curtas em pt-BR (ex.: "25 de dez. de 2026 · 16:45"). */
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '--';
+  const date = d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+  const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return `${date} · ${time}`;
 }

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
 import { Card } from '@/components/Card';
@@ -8,26 +8,12 @@ import { Screen } from '@/components/Screen';
 import { Stepper } from '@/components/Stepper';
 import { Body, Label, Subtitle } from '@/components/Typography';
 import { DurationStepper } from '@/features/runs/components/DurationStepper';
+import { ToggleRow } from '@/features/runs/components/ToggleRow';
 import { buildCyclePhases, totalPhasesDuration } from '@/features/runs/engine/phases';
 import { cycleConfigToParams, LIMITS } from '@/features/runs/params';
 import type { CycleRunConfig } from '@/features/runs/types';
-import { colors, phaseVisuals, spacing } from '@/theme';
+import { phaseVisuals, spacing } from '@/theme';
 import { formatDuration } from '@/utils/format';
-
-function ToggleRow({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <View style={styles.toggleRow}>
-      <Subtitle>{label}</Subtitle>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        accessibilityLabel={label}
-        trackColor={{ true: colors.accent, false: colors.surfaceAlt }}
-        thumbColor={colors.text}
-      />
-    </View>
-  );
-}
 
 export default function CyclesSetupScreen() {
   const [cycles, setCycles] = useState(6);
@@ -79,7 +65,9 @@ export default function CyclesSetupScreen() {
 
       <Card>
         <ToggleRow label="Aquecimento" value={warmupOn} onChange={setWarmupOn} />
-        {warmupOn ? <DurationStepper value={warmupSeconds} onChange={setWarmupSeconds} min={5} label="aquecimento" /> : null}
+        {warmupOn ? (
+          <DurationStepper value={warmupSeconds} onChange={setWarmupSeconds} min={5} label="aquecimento" />
+        ) : null}
       </Card>
 
       <Card>
@@ -106,6 +94,10 @@ export default function CyclesSetupScreen() {
 
 const styles = StyleSheet.create({
   centerRow: { alignItems: 'center' },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  summary: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.xs },
+  summary: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: spacing.xs,
+  },
 });

@@ -17,6 +17,8 @@ export function useStopwatch() {
 
   return {
     state,
+    /** Relógio da UI (atualizado enquanto o cronômetro roda). */
+    now,
     status: state.status,
     elapsedMs: stopwatchElapsed(state, now),
     start: useCallback(() => setState((s) => startStopwatch(s, Date.now())), []),

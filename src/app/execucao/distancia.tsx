@@ -10,20 +10,25 @@ import { Label, Subtitle } from '@/components/Typography';
 import { HeartRateLive } from '@/features/heartRate/components/HeartRateLive';
 import { HrSummaryCard } from '@/features/heartRate/components/HrSummaryCard';
 import { useHeartRateRecorder } from '@/features/heartRate/hooks/useHeartRateRecorder';
+import { averagePaceSecPerKm, currentPaceSecPerKm } from '@/features/runs/engine/gpsTrack';
+import { GpsStatusCard } from '@/features/runs/components/GpsStatusCard';
+import { ProgressBar } from '@/features/runs/components/ProgressBar';
 import { RunControls } from '@/features/runs/components/RunControls';
 import { RunSummaryCard } from '@/features/runs/components/RunSummaryCard';
 import { StatTile } from '@/features/runs/components/StatTile';
 import { useConfirmExit } from '@/features/runs/hooks/useConfirmExit';
+import { useGpsTracker } from '@/features/runs/hooks/useGpsTracker';
 import { useRunFeedback } from '@/features/runs/hooks/useRunFeedback';
 import { useStopwatch } from '@/features/runs/hooks/useStopwatch';
-import { parseDistanceParam } from '@/features/runs/params';
+import { parseDistanceParam, parseSoundParam } from '@/features/runs/params';
 import { runRepository } from '@/services/runs';
 import { colors, radius, spacing } from '@/theme';
-import { formatDuration, formatKm, formatPace } from '@/utils/format';
+import { formatDuration, formatKm, formatPace, formatPaceSeconds } from '@/utils/format';
 
 export default function DistanceRunScreen() {
   const params = useLocalSearchParams();
   const distanceKm = parseDistanceParam(params);
+  const sound = parseSoundParam(params);
 
   if (distanceKm === null) {
     return (
@@ -33,18 +38,33 @@ export default function DistanceRunScreen() {
       </Screen>
     );
   }
-  return <DistanceRun distanceKm={distanceKm} />;
+  return <DistanceRun distanceKm={distanceKm} sound={sound} />;
 }
 
-function DistanceRun({ distanceKm }: { distanceKm: number }) {
+function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean }) {
   useKeepAwake();
   const stopwatch = useStopwatch();
-  const feedback = useRunFeedback(false);
+  const feedback = useRunFeedback(sound);
   const [completed, setCompleted] = useState(false);
 
   const isActive = stopwatch.status === 'running' || stopwatch.status === 'paused';
   const isEnded = stopwatch.status === 'stopped';
   const hr = useHeartRateRecorder(stopwatch.status === 'running', stopwatch.state.endedAt);
+
+  const { stop } = stopwatch;
+  const onTargetReached = useCallback(() => {
+    setCompleted(true);
+    feedback.finished();
+    stop();
+  }, [feedback, stop]);
+  const gps = useGpsTracker({
+    counting: stopwatch.status === 'running',
+    active: !isEnded,
+    targetM: distanceKm * 1000,
+    onTargetReached,
+  });
+  const gpsDistanceKm = gps.track.distanceM / 1000;
+  const avgPace = averagePaceSecPerKm(stopwatch.elapsedMs, gps.track.distanceM);
 
   const saved = useRef(false);
   useEffect(() => {
@@ -60,12 +80,37 @@ function DistanceRun({ distanceKm }: { distanceKm: number }) {
         completed,
         distanceKm,
         heartRate: hr.summary ?? undefined,
+        gps: gps.used ? { distanceKm: Math.round(gpsDistanceKm * 1000) / 1000, avgPaceSecPerKm: avgPace } : undefined,
       })
-      .catch(() => {});
-  }, [isEnded, stopwatch.state, stopwatch.elapsedMs, completed, distanceKm, hr.summary]);
+      .catch(() => Alert.alert('Não foi possível salvar', 'A corrida não entrou no histórico deste aparelho.'));
+  }, [
+    isEnded,
+    stopwatch.state,
+    stopwatch.elapsedMs,
+    completed,
+    distanceKm,
+    hr.summary,
+    gps.used,
+    gpsDistanceKm,
+    avgPace,
+  ]);
 
-  const { stop } = stopwatch;
   const finish = useCallback(() => {
+    if (gps.used && gps.status === 'ready') {
+      const left = Math.max(0, distanceKm - gpsDistanceKm);
+      Alert.alert('Encerrar corrida?', `Faltam ${formatKm(Math.round(left * 100) / 100)} para a meta.`, [
+        { text: 'Continuar correndo', style: 'cancel' },
+        {
+          text: 'Encerrar',
+          style: 'destructive',
+          onPress: () => {
+            setCompleted(false);
+            stop();
+          },
+        },
+      ]);
+      return;
+    }
     Alert.alert('Finalizar corrida', `Você completou ${formatKm(distanceKm)}?`, [
       { text: 'Continuar correndo', style: 'cancel' },
       {
@@ -85,7 +130,7 @@ function DistanceRun({ distanceKm }: { distanceKm: number }) {
         },
       },
     ]);
-  }, [distanceKm, stop, feedback]);
+  }, [distanceKm, stop, feedback, gps.used, gps.status, gpsDistanceKm]);
 
   const requestExit = useCallback(() => {
     if (isActive) finish();
@@ -107,18 +152,27 @@ function DistanceRun({ distanceKm }: { distanceKm: number }) {
         <>
           <RunSummaryCard
             completed={completed}
-            lines={[
-              { label: 'Distância alvo', value: formatKm(distanceKm) },
-              { label: 'Tempo', value: formatDuration(stopwatch.elapsedMs) },
-              ...(completed
+            lines={
+              gps.used
                 ? [
-                    {
-                      label: 'Ritmo médio',
-                      value: formatPace(stopwatch.elapsedMs, distanceKm),
-                    },
+                    { label: 'Distância alvo', value: formatKm(distanceKm) },
+                    { label: 'Distância (GPS)', value: formatKm(Math.round(gpsDistanceKm * 100) / 100) },
+                    { label: 'Tempo', value: formatDuration(stopwatch.elapsedMs) },
+                    { label: 'Ritmo médio', value: formatPaceSeconds(avgPace) },
                   ]
-                : []),
-            ]}
+                : [
+                    { label: 'Distância alvo', value: formatKm(distanceKm) },
+                    { label: 'Tempo', value: formatDuration(stopwatch.elapsedMs) },
+                    ...(completed
+                      ? [
+                          {
+                            label: 'Ritmo médio',
+                            value: formatPace(stopwatch.elapsedMs, distanceKm),
+                          },
+                        ]
+                      : []),
+                  ]
+            }
           />
           {hr.summary ? <HrSummaryCard summary={hr.summary} hasZones={hr.settings !== null} /> : null}
           <AppButton title="Concluir" icon="check" size="lg" onPress={() => router.back()} />
@@ -143,9 +197,35 @@ function DistanceRun({ distanceKm }: { distanceKm: number }) {
 
           <HeartRateLive bpm={hr.bpm} zone={hr.zone} status={hr.status} settings={hr.settings} />
 
-          <View style={styles.stats}>
-            <StatTile label="Ritmo se concluir agora" value={formatPace(stopwatch.elapsedMs, distanceKm)} />
-          </View>
+          <GpsStatusCard gps={gps} />
+
+          {gps.used ? (
+            <>
+              <View style={styles.distance}>
+                <View style={styles.distanceRow}>
+                  <Label>Distância</Label>
+                  <Text style={styles.distanceValue}>
+                    {gpsDistanceKm.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <Text style={styles.distanceTarget}> / {formatKm(distanceKm)}</Text>
+                  </Text>
+                </View>
+                <ProgressBar progress={gpsDistanceKm / distanceKm} color={colors.walk} height={10} />
+              </View>
+              <View style={styles.stats}>
+                <StatTile
+                  label="Ritmo atual"
+                  value={formatPaceSeconds(
+                    stopwatch.status === 'running' ? currentPaceSecPerKm(gps.track, stopwatch.now) : null,
+                  )}
+                />
+                <StatTile label="Ritmo médio" value={formatPaceSeconds(avgPace)} />
+              </View>
+            </>
+          ) : (
+            <View style={styles.stats}>
+              <StatTile label="Ritmo se concluir agora" value={formatPace(stopwatch.elapsedMs, distanceKm)} />
+            </View>
+          )}
 
           <RunControls
             status={stopwatch.status}
@@ -211,5 +291,9 @@ const styles = StyleSheet.create({
     letterSpacing: 3,
     marginTop: -spacing.sm,
   },
-  stats: { flexDirection: 'row' },
+  stats: { flexDirection: 'row', gap: spacing.md },
+  distance: { gap: spacing.sm },
+  distanceRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  distanceValue: { color: colors.text, fontSize: 40, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  distanceTarget: { color: colors.textMuted, fontSize: 18, fontWeight: '700' },
 });

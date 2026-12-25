@@ -43,4 +43,18 @@ export interface RunSessionSummary {
   completedCycles?: number;
   /** Presente só quando havia cinta conectada. */
   heartRate?: HrSummary;
+  /** Presente só quando a corrida por distância foi rastreada por GPS. */
+  gps?: GpsRunSummary;
+}
+
+export interface GpsRunSummary {
+  /** Distância medida pelo GPS (km). */
+  distanceKm: number;
+  /** Ritmo médio em segundos por km; `null` se a distância medida for curta demais. */
+  avgPaceSecPerKm: number | null;
+}
+
+/** Corrida salva no histórico local. */
+export interface StoredRun extends RunSessionSummary {
+  id: string;
 }
