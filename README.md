@@ -1,6 +1,6 @@
 # FIT.AI Alunos — treinos-app
 
-App mobile (Expo + React Native + TypeScript) para alunos FIT.AI. Destaques: a aba **Corridas**, com corrida guiada **por distância** (GPS ou cronômetro) e **por ciclos** (temporizador intervalado Correr/Caminhar), o suporte opcional a **cinta de frequência cardíaca Bluetooth** com zonas de batimento e o **histórico local** das corridas.
+App mobile (Expo + React Native + TypeScript) para alunos FIT.AI. Destaques: a aba **Corridas**, com corrida guiada **por distância** (GPS ou cronômetro) e **por ciclos** (temporizador intervalado Correr/Caminhar), o suporte opcional a **cinta de frequência cardíaca Bluetooth** com zonas de batimento e o **histórico local** das corridas. Com conta FIT.AI (login pela API), a aba **Treinos** mostra os planos de treino e registra as sessões.
 
 > **Importante:** a cinta cardíaca usa Bluetooth LE (`react-native-ble-plx`), que é um módulo nativo. Por isso o app **não roda mais no Expo Go** e o Bluetooth **não funciona em simuladores/emuladores**. Use um **development build** (dev client) instalado num **celular físico**.
 
@@ -15,7 +15,7 @@ App mobile (Expo + React Native + TypeScript) para alunos FIT.AI. Destaques: a a
 
 ```bash
 pnpm install
-cp .env.example .env   # opcional: só é necessário para login/registro
+cp .env.example .env   # opcional: só é necessário para login e para a aba Treinos
 ```
 
 ## Development build (dev client)
@@ -53,6 +53,38 @@ npx expo start          # abre o Metro em modo dev client
 ```
 
 Abra o app **FIT.AI Alunos** instalado no celular e escaneie o QR code (ou escolha o servidor na lista). Celular e computador precisam estar na mesma rede; se não estiverem, use `npx expo start --tunnel`.
+
+## Conta e treinos (API)
+
+O app usa a API [`bootcamp-treinos`](https://github.com/fullstackclubeducacao/bootcamp-treinos) (Fastify + better-auth) definida em `EXPO_PUBLIC_API_URL`.
+
+- **Login obrigatório ou visitante:** sem sessão, o app abre na tela de login. Dá para entrar, criar conta ou tocar em **Continuar como visitante** (corridas, cinta e histórico funcionam sem API). A escolha de visitante fica salva; o login continua acessível pelo Perfil.
+- **Sessão persistente:** o better-auth do backend autentica por cookie (`better-auth.session_token`, assinado). O app guarda esse cookie no `expo-secure-store` e o reenvia no header `Cookie` (com `credentials: 'omit'`, para o cookie jar nativo não interferir). Ao abrir, a sessão é validada em `get-session`; sem rede, o app entra com o último usuário salvo.
+- **Expiração:** qualquer resposta 401 apaga a sessão e volta para o login com o aviso "Sua sessão expirou".
+- **Servidor fora do ar ou sem URL:** a tela de login mostra o problema (com "Tentar de novo") e o modo visitante segue disponível.
+- **Treinos:** lista os planos (ativo/inativo), os dias da semana de cada plano e os exercícios do dia (séries, repetições e descanso). No dia de treino, **Iniciar treino** cria a sessão e **Concluir treino** marca como concluída. Telas com carregando, vazio, erro e puxar para atualizar.
+
+### Endpoints usados
+
+| Método | Caminho | Uso |
+| --- | --- | --- |
+| POST | `/api/auth/sign-up/email` | Criar conta (`{ name, email, password }`) |
+| POST | `/api/auth/sign-in/email` | Entrar (`{ email, password }`) |
+| GET | `/api/auth/get-session` | Validar a sessão salva (`{ session, user }` ou `null`) |
+| POST | `/api/auth/sign-out` | Sair (revoga a sessão no servidor) |
+| GET | `/` | Verificar se o servidor responde (tela de login) |
+| GET | `/me` | Dados físicos do usuário no Perfil (ou `null`) |
+| GET | `/workout-plans` | Planos com dias e exercícios |
+| GET | `/workout-plans/:planId` | Dias do plano (com contagem de exercícios) |
+| GET | `/workout-plans/:planId/days/:dayId` | Exercícios e sessões do dia |
+| POST | `/workout-plans/:planId/days/:dayId/sessions` | Iniciar sessão (409 se o dia já tem sessão; 422 se o plano está inativo) |
+| PATCH | `/workout-plans/:planId/days/:dayId/sessions/:sessionId` | Concluir sessão (`{ completedAt }`) |
+
+### Rodando o backend para o app
+
+- Rode a API com `PORT=8080`: a porta padrão dela (8081) é a mesma do Metro.
+- Em celular físico, use o IP da máquina em `EXPO_PUBLIC_API_URL` (ex.: `http://192.168.0.10:8080`).
+- **Sair revoga a sessão no servidor** só se a origem do app for confiável para o better-auth: deixe `BETTER_AUTH_URL` igual à `EXPO_PUBLIC_API_URL` ou inclua essa URL em `BETTER_AUTH_TRUSTED_ORIGINS` (variável do backend, separada por vírgula). Caso contrário, o servidor recusa (403) e o app apaga a sessão só no aparelho.
 
 ## GPS na corrida por distância
 
@@ -129,11 +161,11 @@ Durante a corrida (distância e ciclos) aparecem o BPM atual e a zona (cor + ró
 
 | Variável | Descrição |
 | --- | --- |
-| `EXPO_PUBLIC_API_URL` | URL base da API `bootcamp-treinos-api` (ex.: `http://192.168.0.10:8080`). |
+| `EXPO_PUBLIC_API_URL` | URL base da API `bootcamp-treinos` (ex.: `http://192.168.0.10:8080`). Habilita login e a aba Treinos. |
 | `GOOGLE_MAPS_API_KEY` | Opcional. Chave do Maps SDK for Android, lida no build (ver [Mapa do trajeto](#mapa-do-trajeto)). Exige novo dev build ao mudar. |
 
 - Em dispositivo físico, use o IP da sua máquina na rede local (não `localhost`).
-- A variável é opcional: sem ela o app roda em modo convidado e as corridas funcionam normalmente (são 100% client-side nesta versão).
+- A variável é opcional: sem ela o app só oferece o modo visitante, e as corridas funcionam normalmente (são client-side).
 - Após alterar o `.env`, reinicie o Metro (`npx expo start -c`).
 
 ## Scripts
@@ -152,11 +184,12 @@ Durante a corrida (distância e ciclos) aparecem o BPM atual e a zona (cor + ró
 src/
   app/                      # rotas (expo-router)
     (tabs)/                 # Início, Treinos, Corridas, Perfil
+      treinos/              # planos, dias e exercícios (API)
       corridas/             # escolha e configuração das corridas
         historico/          # histórico local e detalhe da corrida
     execucao/               # telas de execução (ciclos / distância)
     cinta.tsx               # modal de pareamento da cinta
-    login.tsx               # login/registro (opcional)
+    login.tsx               # login/registro (ou continuar como visitante)
   features/runs/
     engine/                 # lógica pura: fases, timer intervalado, cronômetro, GPS (distância/ritmo), trajeto
     gps/                    # task de localização em segundo plano (expo-task-manager)
@@ -167,7 +200,10 @@ src/
     engine/                 # lógica pura: zonas, parser 0x2A37, time-in-zone
     ble/                    # BleManager, UUIDs e permissões
     hooks/ components/      # gravação das leituras e UI de FC
-  services/                 # cliente HTTP, auth (better-auth), repositório de corridas, storage
+  features/workouts/        # client tipado de treinos, parsers e formatação (dias da semana, sessões)
+  features/account/         # parsers de auth e de /me
+  services/                 # cliente HTTP, cookies da sessão (better-auth), auth, repositório de corridas
+  hooks/                    # useApiQuery (carregando/erro/refresh), useApiHealth
   contexts/                 # AuthContext, HeartRateContext (cinta), HrProfileContext
   components/ theme/ utils/ config/
 ```
