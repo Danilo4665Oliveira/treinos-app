@@ -2,7 +2,7 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking } from 'react-native';
 
-import { addGpsPoint, createGpsTrack, MAX_ACCURACY_M, type GpsTrack } from '../engine/gpsTrack';
+import { addGpsPoint, createGpsTrack, MAX_ACCURACY_M, reanchorGpsTrack, type GpsTrack } from '../engine/gpsTrack';
 
 export type GpsPermission = 'checking' | 'prompt' | 'requesting' | 'denied' | 'blocked' | 'granted';
 export type GpsStatus = GpsPermission | 'servicesOff' | 'searching' | 'ready' | 'error';
@@ -32,6 +32,7 @@ export function useGpsTracker({ counting, active, targetM, onTargetReached }: Op
   const [permission, setPermission] = useState<GpsPermission>('checking');
   const [servicesOff, setServicesOff] = useState(false);
   const [hasFix, setHasFix] = useState(false);
+  const [everFixed, setEverFixed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [track, setTrack] = useState<GpsTrack>(createGpsTrack);
   const [retryToken, setRetryToken] = useState(0);
@@ -41,8 +42,13 @@ export function useGpsTracker({ counting, active, targetM, onTargetReached }: Op
   const targetRef = useRef(targetM);
   const onTargetRef = useRef(onTargetReached);
   const reachedRef = useRef(false);
+  const permissionRef = useRef(permission);
+  /** Houve pausa (ou ainda não começou) desde a última âncora contada: a âncora pode estar velha. */
+  const pausedRef = useRef(true);
   useEffect(() => {
     countingRef.current = counting;
+    if (!counting) pausedRef.current = true;
+    permissionRef.current = permission;
     targetRef.current = targetM;
     onTargetRef.current = onTargetReached;
   });
@@ -57,8 +63,17 @@ export function useGpsTracker({ counting, active, targetM, onTargetReached }: Op
     Location.getForegroundPermissionsAsync()
       .then((res) => alive && applyPermission(res))
       .catch(() => alive && setPermission('prompt'));
+    // Ao voltar dos ajustes do sistema, relê a permissão (pode ter sido liberada lá).
+    const appState = AppState.addEventListener('change', (s) => {
+      const p = permissionRef.current;
+      if (s !== 'active' || (p !== 'prompt' && p !== 'denied' && p !== 'blocked')) return;
+      Location.getForegroundPermissionsAsync()
+        .then((res) => alive && permissionRef.current === p && applyPermission(res))
+        .catch(() => {});
+    });
     return () => {
       alive = false;
+      appState.remove();
     };
   }, [applyPermission]);
 
@@ -93,13 +108,21 @@ export function useGpsTracker({ counting, active, targetM, onTargetReached }: Op
           WATCH_OPTIONS,
           (loc) => {
             const { latitude, longitude, accuracy } = loc.coords;
-            setHasFix(accuracy !== null && accuracy <= MAX_ACCURACY_M);
+            const usable = accuracy !== null && accuracy <= MAX_ACCURACY_M;
+            setHasFix(usable);
+            const counting = countingRef.current;
+            if (usable && counting && pausedRef.current) {
+              // Primeiro ponto após iniciar/retomar: a âncora anterior à pausa não vale.
+              trackRef.current = reanchorGpsTrack(trackRef.current, null);
+              pausedRef.current = false;
+            }
             const next = addGpsPoint(
               trackRef.current,
               { latitude, longitude, accuracy, at: loc.timestamp },
-              countingRef.current,
+              counting,
             );
             if (next === trackRef.current) return;
+            setEverFixed(true);
             trackRef.current = next;
             setTrack(next);
             const target = targetRef.current;
@@ -142,7 +165,7 @@ export function useGpsTracker({ counting, active, targetM, onTargetReached }: Op
     status,
     track,
     /** O GPS chegou a obter posição nesta corrida (distância/ritmo medidos são válidos). */
-    used: permission === 'granted' && track.anchor !== null,
+    used: permission === 'granted' && everFixed,
     error,
     requestPermission,
     openSettings,
