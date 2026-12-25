@@ -82,7 +82,7 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
         heartRate: hr.summary ?? undefined,
         gps: gps.used ? { distanceKm: Math.round(gpsDistanceKm * 1000) / 1000, avgPaceSecPerKm: avgPace } : undefined,
       })
-      .catch(() => {});
+      .catch(() => Alert.alert('Não foi possível salvar', 'A corrida não entrou no histórico deste aparelho.'));
   }, [
     isEnded,
     stopwatch.state,

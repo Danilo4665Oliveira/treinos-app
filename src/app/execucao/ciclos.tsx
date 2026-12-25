@@ -87,7 +87,7 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
         completedCycles: completedCycles(phases, timer.phaseIndex, timer.status === 'finished'),
         heartRate: hr.summary ?? undefined,
       })
-      .catch(() => {});
+      .catch(() => Alert.alert('Não foi possível salvar', 'A corrida não entrou no histórico deste aparelho.'));
   }, [isEnded, timer.state, timer.status, timer.totalElapsedMs, timer.phaseIndex, config, phases, hr.summary]);
 
   const confirmStop = useCallback(() => {
