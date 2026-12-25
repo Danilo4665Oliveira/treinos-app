@@ -56,6 +56,21 @@ export function addHrSample(stats: HrStats, sample: HrSample): HrStats {
   };
 }
 
+/**
+ * Marca a pausa do treino em `at`: credita o trecho desde a última leitura até a pausa
+ * e impede que a próxima leitura (após retomar) credite o tempo pausado.
+ */
+export function pauseHrStats(stats: HrStats, at: number): HrStats {
+  const prev = stats.last;
+  if (!prev || !prev.counting || at < prev.at) return stats;
+  let timeInZoneMs = stats.timeInZoneMs;
+  if (prev.zone !== null) {
+    const dt = Math.min(at - prev.at, MAX_SAMPLE_GAP_MS);
+    timeInZoneMs = { ...timeInZoneMs, [prev.zone]: timeInZoneMs[prev.zone] + dt };
+  }
+  return { ...stats, timeInZoneMs, last: { ...prev, at, counting: false } };
+}
+
 export interface HrSummary {
   avgBpm: number;
   maxBpm: number;

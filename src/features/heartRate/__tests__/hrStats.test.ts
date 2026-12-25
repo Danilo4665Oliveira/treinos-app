@@ -1,4 +1,11 @@
-import { addHrSample, createHrStats, MAX_SAMPLE_GAP_MS, summarizeHrStats, type HrSample } from '../engine/hrStats';
+import {
+  addHrSample,
+  createHrStats,
+  MAX_SAMPLE_GAP_MS,
+  pauseHrStats,
+  summarizeHrStats,
+  type HrSample,
+} from '../engine/hrStats';
 
 const T0 = 1_700_000_000_000;
 const feed = (samples: HrSample[]) => samples.reduce(addHrSample, createHrStats());
@@ -24,6 +31,15 @@ describe('hrStats (time-in-zone)', () => {
     expect(stats.timeInZoneMs[2]).toBe(1_000);
     expect(stats.timeInZoneMs[5]).toBe(0);
     expect(summarizeHrStats(stats)?.maxBpm).toBe(130);
+  });
+
+  it('pausa sem leituras no meio não credita o tempo pausado', () => {
+    let stats = feed([{ at: T0, bpm: 120, zone: 2, counting: true }]);
+    stats = pauseHrStats(stats, T0 + 500);
+    stats = addHrSample(stats, { at: T0 + 4_000, bpm: 130, zone: 3, counting: true });
+    stats = addHrSample(stats, { at: T0 + 5_000, bpm: 130, zone: 3, counting: true });
+    expect(stats.timeInZoneMs[2]).toBe(500);
+    expect(stats.timeInZoneMs[3]).toBe(1_000);
   });
 
   it('limita lacunas longas (cinta desconectada)', () => {

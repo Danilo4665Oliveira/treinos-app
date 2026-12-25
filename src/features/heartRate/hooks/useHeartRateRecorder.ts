@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useHeartRate } from '@/contexts/HeartRateContext';
 import { useHrProfile } from '@/contexts/HrProfileContext';
-import { addHrSample, createHrStats, summarizeHrStats } from '../engine/hrStats';
+import { addHrSample, createHrStats, pauseHrStats, summarizeHrStats } from '../engine/hrStats';
 import { zoneForBpm } from '../engine/zones';
 
 /**
@@ -19,12 +19,27 @@ export function useHeartRateRecorder(counting: boolean) {
     latest.current = { counting, settings };
   });
 
+  // Momento da última pausa, aplicado antes da próxima leitura para não creditar o tempo pausado.
+  const pausedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (!counting) pausedAt.current = Date.now();
+  }, [counting]);
+
   useEffect(
     () =>
       subscribe(({ bpm: value, at }) => {
         const { counting: isCounting, settings: s } = latest.current;
         const zone = s ? (zoneForBpm(value, s)?.id ?? 0) : null;
-        setStats((prev) => addHrSample(prev, { bpm: value, at, counting: isCounting, zone }));
+        const pauseAt = pausedAt.current;
+        pausedAt.current = null;
+        setStats((prev) =>
+          addHrSample(pauseAt !== null ? pauseHrStats(prev, pauseAt) : prev, {
+            bpm: value,
+            at,
+            counting: isCounting,
+            zone,
+          }),
+        );
       }),
     [subscribe],
   );
