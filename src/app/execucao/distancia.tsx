@@ -54,11 +54,14 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
   const hr = useHeartRateRecorder(stopwatch.status === 'running', stopwatch.state.endedAt);
 
   const { stop } = stopwatch;
-  const onTargetReached = useCallback(() => {
-    setCompleted(true);
-    feedback.finished();
-    stop();
-  }, [feedback, stop]);
+  const onTargetReached = useCallback(
+    (at: number) => {
+      setCompleted(true);
+      feedback.finished();
+      stop(at);
+    },
+    [feedback, stop],
+  );
   const gps = useGpsTracker({
     counting: stopwatch.status === 'running',
     active: !isEnded,

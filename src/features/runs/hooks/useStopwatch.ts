@@ -24,6 +24,7 @@ export function useStopwatch() {
     start: useCallback(() => setState((s) => startStopwatch(s, Date.now())), []),
     pause: useCallback(() => setState((s) => pauseStopwatch(s, Date.now())), []),
     resume: useCallback(() => setState((s) => resumeStopwatch(s, Date.now())), []),
-    stop: useCallback(() => setState((s) => stopStopwatch(s, Date.now())), []),
+    /** `at`: instante do fim (ex.: captura do ponto de GPS que atingiu a meta); padrão: agora. */
+    stop: useCallback((at?: number) => setState((s) => stopStopwatch(s, at ?? Date.now())), []),
   };
 }

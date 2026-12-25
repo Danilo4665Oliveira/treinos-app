@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking } from 'react-native';
 
 import { addGpsPoint, createGpsTrack, MAX_ACCURACY_M, reanchorGpsTrack, type GpsTrack } from '../engine/gpsTrack';
+import { countingAt, recordCounting, resumedBetween, type CountingChange } from '../engine/countingTimeline';
 import { createRoute, updateRoute, type Route } from '../engine/route';
 import {
   startBackgroundLocation,
@@ -21,8 +22,8 @@ interface Options {
   /** Mantém o GPS ligado; ao desligar (fim da corrida) o rastreio é encerrado para poupar bateria. */
   active: boolean;
   targetM?: number;
-  /** Chamado uma vez, no callback do GPS, quando a distância medida atinge `targetM`. */
-  onTargetReached?: () => void;
+  /** Chamado uma vez quando a distância medida atinge `targetM`, com o instante da captura do ponto. */
+  onTargetReached?: (at: number) => void;
 }
 
 const toBackgroundPermission = (res: Location.LocationPermissionResponse): BackgroundPermission =>
@@ -55,17 +56,16 @@ export function useGpsTracker({ counting, active, targetM, onTargetReached }: Op
 
   const trackRef = useRef(track);
   const routeRef = useRef(route);
-  const countingRef = useRef(counting);
+  const countingLogRef = useRef<CountingChange[]>([]);
   const targetRef = useRef(targetM);
   const onTargetRef = useRef(onTargetReached);
   const reachedRef = useRef(false);
   const permissionRef = useRef(permission);
   const backgroundRef = useRef(background);
-  /** Houve pausa (ou ainda não começou) desde a última âncora contada: a âncora pode estar velha. */
-  const pausedRef = useRef(true);
   useEffect(() => {
-    countingRef.current = counting;
-    if (!counting) pausedRef.current = true;
+    countingLogRef.current = recordCounting(countingLogRef.current, counting, Date.now());
+  }, [counting]);
+  useEffect(() => {
     permissionRef.current = permission;
     backgroundRef.current = background;
     targetRef.current = targetM;
@@ -148,14 +148,17 @@ export function useGpsTracker({ counting, active, targetM, onTargetReached }: Op
     const { latitude, longitude, accuracy } = loc.coords;
     const usable = accuracy !== null && accuracy <= MAX_ACCURACY_M;
     setHasFix(usable);
-    const counting = countingRef.current;
-    if (usable && counting && pausedRef.current) {
+    // Pontos em lote (segundo plano) valem pelo estado da corrida no instante da captura.
+    const at = Math.min(loc.timestamp, Date.now());
+    const log = countingLogRef.current;
+    const counting = countingAt(log, at) && !reachedRef.current;
+    const anchor = trackRef.current.anchor;
+    if (usable && counting && anchor && resumedBetween(log, anchor.at, at)) {
       // Primeiro ponto após iniciar/retomar: a âncora anterior à pausa não vale.
       trackRef.current = reanchorGpsTrack(trackRef.current, null);
-      pausedRef.current = false;
     }
     const prev = trackRef.current;
-    const next = addGpsPoint(prev, { latitude, longitude, accuracy, at: loc.timestamp }, counting);
+    const next = addGpsPoint(prev, { latitude, longitude, accuracy, at }, counting);
     if (next === prev) return;
     setEverFixed(true);
     trackRef.current = next;
@@ -168,7 +171,7 @@ export function useGpsTracker({ counting, active, targetM, onTargetReached }: Op
     const target = targetRef.current;
     if (target !== undefined && !reachedRef.current && counting && next.distanceM >= target) {
       reachedRef.current = true;
-      onTargetRef.current?.();
+      onTargetRef.current?.(at);
     }
   }, []);
 
