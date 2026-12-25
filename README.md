@@ -79,9 +79,9 @@ Durante a corrida por distância, um mapa mostra o trajeto ao vivo (linha dos po
 
 - **Biblioteca:** `react-native-maps` (Apple Maps no iOS, Google Maps no Android).
 - **iOS:** usa Apple Maps, sem chave.
-- **Android:** precisa de uma chave do **Maps SDK for Android** (Google Cloud Console → APIs e serviços → ative "Maps SDK for Android" → Credenciais → Criar chave de API; recomenda-se restringi-la ao pacote `com.fitai.alunos` + SHA-1 do certificado). Coloque em `GOOGLE_MAPS_API_KEY` no `.env` (builds locais) ou como variável de ambiente do projeto no EAS (expo.dev → projeto → Environment variables, nome `GOOGLE_MAPS_API_KEY`) e **gere o dev build de novo** — a chave entra no `AndroidManifest.xml` pelo `app.config.ts`.
+- **Android:** precisa de uma chave do **Maps SDK for Android** (Google Cloud Console → APIs e serviços → ative "Maps SDK for Android" → Credenciais → Criar chave de API; recomenda-se restringi-la ao pacote `com.fitai.alunos` + SHA-1 do certificado). Coloque em `GOOGLE_MAPS_API_KEY` no `.env` (builds locais) ou como variável de ambiente do projeto no EAS (expo.dev → projeto → Environment variables, nome `GOOGLE_MAPS_API_KEY`) e **gere o dev build de novo** — a chave entra no `AndroidManifest.xml` pelo `app.config.ts`. Em build local, se a pasta `android/` já existir, regenere-a antes (`npx expo prebuild --platform android --clean` e depois `npx expo run:android`): o `run:android` reaproveita o projeto nativo existente, e um app sem a chave no manifesto fecha ao abrir o mapa. Use o mesmo `.env` no build e no Metro (o Metro informa ao app se há chave).
 - **Sem chave:** o app funciona normalmente; no Android o mapa simplesmente não aparece e a corrida mostra só os números.
-- **Armazenamento:** o trajeto é simplificado (Douglas–Peucker com tolerância de 4 m, aumentada se passar de 1.500 pontos) e as coordenadas são arredondadas para ~1 m antes de salvar. Corridas antigas, sem trajeto, continuam abrindo normalmente.
+- **Armazenamento:** o trajeto é simplificado (Douglas–Peucker com tolerância de 4 m, aumentada se passar de 1.500 pontos) e as coordenadas são arredondadas para ~1 m antes de salvar, numa chave própria por corrida (a lista do histórico fica pequena). Corridas antigas, sem trajeto, continuam abrindo normalmente.
 
 ## Histórico de corridas
 
