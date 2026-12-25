@@ -190,6 +190,7 @@ src/
     execucao/               # telas de execução (ciclos / distância)
     cinta.tsx               # modal de pareamento da cinta
     login.tsx               # login/registro (ou continuar como visitante)
+    entrar.tsx              # o mesmo login, aberto como modal pelo visitante
   features/runs/
     engine/                 # lógica pura: fases, timer intervalado, cronômetro, GPS (distância/ritmo), trajeto
     gps/                    # task de localização em segundo plano (expo-task-manager)

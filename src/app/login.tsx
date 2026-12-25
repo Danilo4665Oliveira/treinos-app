@@ -33,7 +33,7 @@ export default function LoginScreen() {
     password.length >= MIN_PASSWORD &&
     (mode === 'login' || name.trim().length > 1);
 
-  // Ao entrar, o guard do layout tira esta tela da pilha e abre as abas.
+  // Ao entrar (ou escolher o modo visitante), o guard do layout tira esta tela da pilha e abre as abas.
   const submit = async () => {
     setError(null);
     setLoading(true);

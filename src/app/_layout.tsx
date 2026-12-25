@@ -43,15 +43,11 @@ function RootNavigator() {
         <Stack.Screen name="execucao/distancia" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="cinta" options={{ presentation: 'modal', title: 'Cinta cardíaca' }} />
       </Stack.Protected>
-      <Stack.Protected guard={status !== 'authenticated'}>
-        <Stack.Screen
-          name="login"
-          options={
-            status === 'guest'
-              ? { presentation: 'modal', title: 'Entrar' }
-              : { headerShown: false, gestureEnabled: false }
-          }
-        />
+      <Stack.Protected guard={!inApp}>
+        <Stack.Screen name="login" options={{ headerShown: false, gestureEnabled: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={status === 'guest'}>
+        <Stack.Screen name="entrar" options={{ presentation: 'modal', title: 'Entrar' }} />
       </Stack.Protected>
     </Stack>
   );

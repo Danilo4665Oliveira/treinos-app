@@ -30,7 +30,7 @@ export default function WorkoutsScreen() {
           <Card>
             <Subtitle>Entre para ver seus planos</Subtitle>
             <Body>Os planos de treino ficam na sua conta FIT.AI. As corridas continuam disponíveis sem login.</Body>
-            <AppButton title="Entrar ou criar conta" icon="login" onPress={() => router.push('/login')} />
+            <AppButton title="Entrar ou criar conta" icon="login" onPress={() => router.push('/entrar')} />
           </Card>
         </View>
       </SafeAreaView>

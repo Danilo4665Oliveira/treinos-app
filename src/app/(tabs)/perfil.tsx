@@ -33,7 +33,7 @@ export default function ProfileScreen() {
               ? 'Entre para ver seus planos de treino (as corridas funcionam sem login).'
               : 'Configure EXPO_PUBLIC_API_URL no .env para habilitar o login.'}
           </Body>
-          <AppButton title="Entrar ou criar conta" icon="login" onPress={() => router.push('/login')} />
+          <AppButton title="Entrar ou criar conta" icon="login" onPress={() => router.push('/entrar')} />
         </Card>
       )}
 
