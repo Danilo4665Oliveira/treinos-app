@@ -1,6 +1,6 @@
 # FIT.AI Alunos — treinos-app
 
-App mobile (Expo + React Native + TypeScript) para alunos FIT.AI. Destaques: a aba **Corridas**, com corrida guiada **por distância** (cronômetro) e **por ciclos** (temporizador intervalado Correr/Caminhar), e o suporte opcional a **cinta de frequência cardíaca Bluetooth** com zonas de batimento.
+App mobile (Expo + React Native + TypeScript) para alunos FIT.AI. Destaques: a aba **Corridas**, com corrida guiada **por distância** (GPS ou cronômetro) e **por ciclos** (temporizador intervalado Correr/Caminhar), o suporte opcional a **cinta de frequência cardíaca Bluetooth** com zonas de batimento e o **histórico local** das corridas.
 
 > **Importante:** a cinta cardíaca usa Bluetooth LE (`react-native-ble-plx`), que é um módulo nativo. Por isso o app **não roda mais no Expo Go** e o Bluetooth **não funciona em simuladores/emuladores**. Use um **development build** (dev client) instalado num **celular físico**.
 
@@ -54,6 +54,27 @@ npx expo start          # abre o Metro em modo dev client
 
 Abra o app **FIT.AI Alunos** instalado no celular e escaneie o QR code (ou escolha o servidor na lista). Celular e computador precisam estar na mesma rede; se não estiverem, use `npx expo start --tunnel`.
 
+## GPS na corrida por distância
+
+Na corrida por distância, o app usa `expo-location` para medir **distância e ritmo reais**: distância acumulada (Haversine entre pontos), ritmo atual (janela móvel de 30 s), ritmo médio e tempo, ao vivo. Ao atingir a distância-alvo, o app vibra, toca um som (se ligado na configuração) e conclui a corrida.
+
+- **Filtros:** pontos com precisão pior que 25 m são descartados; deslocamentos menores que 3 m (tremor parado) só contam quando acumulam; saltos com velocidade acima de 12 m/s são descartados (após 3 saltos seguidos, o app reancora sem somar distância). Movimento durante a pausa não conta.
+- **Permissão:** a tela de execução explica o uso e pede a localização **em primeiro plano** (`Permitir localização`). Se o usuário recusar, ou se a localização do aparelho estiver desligada, a corrida segue **só com o cronômetro**, como antes; há atalho para os ajustes quando a permissão estiver bloqueada.
+- **Bateria:** o GPS só fica ligado na tela de execução e é desligado ao terminar a corrida; a tela fica acordada (`expo-keep-awake`).
+- **Background:** o rastreamento é só em primeiro plano. Se o app for para o background, os pontos param e o trecho volta a contar quando o app retorna (a distância desse intervalo é somada em linha reta, se passar nos filtros).
+- **Simulador/emulador:** dá para testar com localização simulada (Android Emulator → Extended controls → Location; iOS Simulator → Features → Location).
+
+| Plataforma | Permissão |
+| --- | --- |
+| Android | `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` |
+| iOS | `NSLocationWhenInUseUsageDescription` |
+
+Configurado em `app.json` pelo config plugin do `expo-location`.
+
+## Histórico de corridas
+
+Cada corrida concluída ou encerrada (nos dois modos) é salva **no aparelho** (AsyncStorage): data/hora, tipo, duração, distância e ritmo (quando houver GPS) e resumo de FC (quando houver cinta). Acesse em **Corridas → Histórico**: lista da mais recente para a mais antiga, detalhe ao tocar e opção de apagar (no detalhe ou com toque longo na lista). A interface `RunRepository` já tem uma implementação via API para quando o backend expuser `/runs`.
+
 ## Cinta cardíaca (Bluetooth)
 
 Funciona com **qualquer cinta BLE que siga o perfil padrão Heart Rate** — serviço `0x180D`, característica Heart Rate Measurement `0x2A37` —, como Magene H64/H303, Polar H9/H10, Garmin HRM, Wahoo TICKR etc. Não usa SDK proprietário. A cinta é **opcional**: sem ela as corridas funcionam normalmente.
@@ -71,7 +92,7 @@ Funciona com **qualquer cinta BLE que siga o perfil padrão Heart Rate** — ser
 | Plataforma | Permissão | Por quê |
 | --- | --- | --- |
 | Android 12+ | `BLUETOOTH_SCAN` (com `neverForLocation`), `BLUETOOTH_CONNECT` | Procurar e conectar à cinta, sem usar localização |
-| Android ≤ 11 | `ACCESS_FINE_LOCATION` (limitada a `maxSdkVersion=30`) | Exigência do sistema para escanear BLE nessas versões |
+| Android ≤ 11 | `ACCESS_FINE_LOCATION` | Exigência do sistema para escanear BLE nessas versões (também usada pelo GPS) |
 | iOS | `NSBluetoothAlwaysUsageDescription` (+ `NSBluetoothPeripheralUsageDescription` para iOS antigos) | Texto exibido no pedido de permissão |
 
 Tudo é configurado em `app.json` pelo config plugin do `react-native-ble-plx` e por `ios.infoPlist`.
@@ -119,12 +140,14 @@ src/
   app/                      # rotas (expo-router)
     (tabs)/                 # Início, Treinos, Corridas, Perfil
       corridas/             # escolha e configuração das corridas
+        historico/          # histórico local e detalhe da corrida
     execucao/               # telas de execução (ciclos / distância)
     cinta.tsx               # modal de pareamento da cinta
     login.tsx               # login/registro (opcional)
   features/runs/
-    engine/                 # lógica pura: fases, timer intervalado, cronômetro
-    hooks/                  # useIntervalTimer, useStopwatch, useNow, feedback
+    engine/                 # lógica pura: fases, timer intervalado, cronômetro, GPS (distância/ritmo)
+    history/                # serialização e repositório local do histórico
+    hooks/                  # useIntervalTimer, useStopwatch, useGpsTracker, useNow, feedback
     components/             # UI das corridas
   features/heartRate/
     engine/                 # lógica pura: zonas, parser 0x2A37, time-in-zone
