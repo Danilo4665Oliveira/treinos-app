@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { isApiConfigured } from '@/config/env';
+import { ApiError } from '@/services/api';
 import * as auth from '@/services/auth';
 import type { AuthUser } from '@/services/auth';
 import { tokenStorage } from '@/services/tokenStorage';
@@ -33,9 +34,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         setUser(restored);
         setStatus(restored ? 'authenticated' : 'guest');
-      } catch {
+      } catch (err) {
         if (cancelled) return;
-        await tokenStorage.clear().catch(() => {});
+        // Só descarta o token se o servidor o rejeitou; falha de rede (offline) mantém a sessão salva.
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          await tokenStorage.clear().catch(() => {});
+        }
         setStatus('guest');
       }
     })();
