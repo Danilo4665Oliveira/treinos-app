@@ -82,7 +82,13 @@ function DayHeader({
   onChanged: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const state = daySessionState(day.sessions);
+  // Conclusão já gravada nesta tela: vale até o refresh trazer a sessão concluída (evita um 2º PATCH sobrescrever a data).
+  const [completed, setCompleted] = useState<{ sessionId: string; completedOn: string } | null>(null);
+  const serverState = daySessionState(day.sessions);
+  const state =
+    completed && serverState.kind === 'inProgress' && serverState.sessionId === completed.sessionId
+      ? ({ kind: 'completed', ...completed } as const)
+      : serverState;
 
   const act = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -102,7 +108,15 @@ function DayHeader({
   const complete = (sessionId: string) =>
     Alert.alert('Concluir treino?', 'O treino será marcado como concluído.', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Concluir', onPress: () => act(() => completeWorkoutSession(planId, day.id, sessionId)) },
+      {
+        text: 'Concluir',
+        onPress: () =>
+          act(async () => {
+            const done = await completeWorkoutSession(planId, day.id, sessionId);
+            // Mesmo formato do GET do dia (data UTC YYYY-MM-DD).
+            setCompleted({ sessionId: done.id, completedOn: done.completedAt.slice(0, 10) });
+          }),
+      },
     ]);
 
   return (
