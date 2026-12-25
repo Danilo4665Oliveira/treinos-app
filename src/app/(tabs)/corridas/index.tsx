@@ -53,6 +53,13 @@ export default function RunsHomeScreen() {
         color={colors.walk}
         href="/corridas/distancia"
       />
+      <ModeCard
+        title="Histórico"
+        description="Suas corridas salvas neste aparelho: tempo, distância, ritmo e frequência cardíaca."
+        icon="history"
+        color={colors.textMuted}
+        href="/corridas/historico"
+      />
     </Screen>
   );
 }

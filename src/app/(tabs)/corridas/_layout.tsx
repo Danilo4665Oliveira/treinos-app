@@ -19,6 +19,8 @@ export default function RunsLayout() {
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="distancia" options={{ title: 'Corrida por distância' }} />
       <Stack.Screen name="ciclos" options={{ title: 'Corrida por ciclos' }} />
+      <Stack.Screen name="historico/index" options={{ title: 'Histórico' }} />
+      <Stack.Screen name="historico/[id]" options={{ title: 'Detalhes da corrida' }} />
     </Stack>
   );
 }
