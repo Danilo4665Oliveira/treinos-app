@@ -35,7 +35,16 @@ const session = (startedAt: string, extra: Partial<RunSessionSummary> = {}): Run
 const fullRun: StoredRun = {
   id: 'abc',
   ...session('2026-12-20T10:00:00.000Z'),
-  gps: { distanceKm: 5.012, avgPaceSecPerKm: 359.2 },
+  gps: {
+    distanceKm: 5.012,
+    avgPaceSecPerKm: 359.2,
+    route: [
+      [
+        [-23.55, -46.63],
+        [-23.551, -46.631],
+      ],
+    ],
+  },
   heartRate: { avgBpm: 152, maxBpm: 181, timeInZoneMs: { 0: 0, 1: 1000, 2: 2000, 3: 3000, 4: 4000, 5: 500 } },
 };
 
@@ -74,6 +83,10 @@ describe('serialização do histórico', () => {
     expect(isStoredRun(fullRun)).toBe(true);
     expect(isStoredRun({ ...fullRun, gps: { distanceKm: 1, avgPaceSecPerKm: null } })).toBe(true);
     expect(isStoredRun({ ...fullRun, gps: { distanceKm: 'x' } })).toBe(false);
+    expect(isStoredRun({ ...fullRun, gps: { distanceKm: 1, avgPaceSecPerKm: null, route: [] } })).toBe(true);
+    expect(isStoredRun({ ...fullRun, gps: { distanceKm: 1, avgPaceSecPerKm: null, route: [[[91, 0]]] } })).toBe(false);
+    expect(isStoredRun({ ...fullRun, gps: { distanceKm: 1, avgPaceSecPerKm: null, route: [[[1]]] } })).toBe(false);
+    expect(isStoredRun({ ...fullRun, gps: { distanceKm: 1, avgPaceSecPerKm: null, route: 'x' } })).toBe(false);
     expect(isStoredRun({ ...fullRun, heartRate: { avgBpm: 150, maxBpm: 170, timeInZoneMs: {} } })).toBe(false);
     expect(isStoredRun({ ...fullRun, startedAt: 'ontem' })).toBe(false);
     expect(isStoredRun({ ...fullRun, totalElapsedMs: -1 })).toBe(false);

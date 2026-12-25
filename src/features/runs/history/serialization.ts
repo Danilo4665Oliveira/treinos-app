@@ -26,8 +26,20 @@ function isHeartRate(v: unknown): boolean {
   return [0, 1, 2, 3, 4, 5].every((z) => isNonNeg(zones[z]));
 }
 
+const isLatLngPair = (p: unknown): boolean =>
+  Array.isArray(p) && p.length === 2 && isNum(p[0]) && Math.abs(p[0]) <= 90 && isNum(p[1]) && Math.abs(p[1]) <= 180;
+
+function isRoute(v: unknown): boolean {
+  return Array.isArray(v) && v.every((s) => Array.isArray(s) && s.every(isLatLngPair));
+}
+
 function isGps(v: unknown): boolean {
-  return isObj(v) && isNonNeg(v.distanceKm) && (v.avgPaceSecPerKm === null || isNonNeg(v.avgPaceSecPerKm));
+  return (
+    isObj(v) &&
+    isNonNeg(v.distanceKm) &&
+    (v.avgPaceSecPerKm === null || isNonNeg(v.avgPaceSecPerKm)) &&
+    optional(v.route, isRoute)
+  );
 }
 
 function isCycleConfig(v: unknown): boolean {
