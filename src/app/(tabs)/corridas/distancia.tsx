@@ -7,6 +7,7 @@ import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { Body, Label } from '@/components/Typography';
 import { OptionChip } from '@/features/runs/components/OptionChip';
+import { ToggleRow } from '@/features/runs/components/ToggleRow';
 import { colors, radius, spacing } from '@/theme';
 import { formatKm, parseDistanceKm } from '@/utils/format';
 
@@ -15,6 +16,7 @@ const PRESETS = [1, 3, 5, 10] as const;
 export default function DistanceSetupScreen() {
   const [preset, setPreset] = useState<number | 'custom'>(5);
   const [customText, setCustomText] = useState('');
+  const [sound, setSound] = useState(true);
 
   const customKm = parseDistanceKm(customText);
   const distanceKm = preset === 'custom' ? customKm : preset;
@@ -22,7 +24,7 @@ export default function DistanceSetupScreen() {
 
   const start = () => {
     if (distanceKm === null) return;
-    router.push({ pathname: '/execucao/distancia', params: { km: String(distanceKm) } });
+    router.push({ pathname: '/execucao/distancia', params: { km: String(distanceKm), som: sound ? '1' : '0' } });
   };
 
   return (
@@ -54,9 +56,13 @@ export default function DistanceSetupScreen() {
         {showCustomError ? <Body style={styles.error}>Informe uma distância válida (ex.: 7,5).</Body> : null}
       </Card>
 
+      <Card>
+        <ToggleRow label="Som ao atingir a meta" value={sound} onChange={setSound} />
+      </Card>
+
       <Body>
-        Esta versão não usa GPS: o app cronometra seu tempo enquanto você percorre a distância alvo. Ao finalizar,
-        calculamos o ritmo médio.
+        Com a localização permitida, o GPS mede a distância e o ritmo reais e encerra a corrida ao atingir a meta. Sem
+        GPS, o app cronometra seu tempo e calcula o ritmo médio pela distância alvo.
       </Body>
 
       <AppButton

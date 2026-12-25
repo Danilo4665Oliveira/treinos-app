@@ -1,4 +1,4 @@
-import { cycleConfigToParams, parseCycleParams, parseDistanceParam } from '../params';
+import { cycleConfigToParams, parseCycleParams, parseDistanceParam, parseSoundParam } from '../params';
 
 describe('params de rota', () => {
   const config = { cycles: 8, runSeconds: 60, walkSeconds: 90, warmupSeconds: 300, cooldownSeconds: 0 };
@@ -12,6 +12,13 @@ describe('params de rota', () => {
     expect(parseCycleParams({ ...cycleConfigToParams(config, true), ciclos: '0' })).toBeNull();
     expect(parseCycleParams({ ...cycleConfigToParams(config, true), correr: 'abc' })).toBeNull();
     expect(parseCycleParams({ ciclos: '3' })).toBeNull();
+  });
+
+  it('parseSoundParam', () => {
+    expect(parseSoundParam({})).toBe(true);
+    expect(parseSoundParam({ som: '1' })).toBe(true);
+    expect(parseSoundParam({ som: '0' })).toBe(false);
+    expect(parseSoundParam({ som: ['0'] })).toBe(false);
   });
 
   it('parseDistanceParam', () => {

@@ -65,3 +65,9 @@ export function parseDistanceParam(params: RouteParams): number | null {
   if (!Number.isFinite(value) || value <= 0 || value > 500) return null;
   return value;
 }
+
+/** Sons ligados, salvo `som=0`. */
+export function parseSoundParam(params: RouteParams): boolean {
+  const raw = params.som;
+  return (Array.isArray(raw) ? raw[0] : raw) !== '0';
+}

@@ -48,6 +48,13 @@
           "bluetoothAlwaysPermission": "O FIT.AI usa o Bluetooth para conectar à sua cinta de frequência cardíaca."
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "O FIT.AI usa sua localização durante a corrida para medir distância e ritmo.",
+          "locationAlwaysAndWhenInUsePermission": "O FIT.AI usa sua localização durante a corrida para medir distância e ritmo."
+        }
+      ],
       "expo-dev-client"
     ],
     "experiments": {
