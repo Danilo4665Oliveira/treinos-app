@@ -28,7 +28,9 @@ export function HeartRateLive({ bpm, zone, status, settings }: HeartRateLiveProp
   const tint = zone?.color ?? colors.border;
   const conn = connectionVisuals[status];
   return (
-    <View
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push('/cinta')}
       style={[
         styles.card,
         {
