@@ -7,6 +7,9 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppButton } from '@/components/AppButton';
 import { Screen } from '@/components/Screen';
 import { Label, Subtitle } from '@/components/Typography';
+import { HeartRateLive } from '@/features/heartRate/components/HeartRateLive';
+import { HrSummaryCard } from '@/features/heartRate/components/HrSummaryCard';
+import { useHeartRateRecorder } from '@/features/heartRate/hooks/useHeartRateRecorder';
 import { RunControls } from '@/features/runs/components/RunControls';
 import { RunSummaryCard } from '@/features/runs/components/RunSummaryCard';
 import { StatTile } from '@/features/runs/components/StatTile';
@@ -41,6 +44,7 @@ function DistanceRun({ distanceKm }: { distanceKm: number }) {
 
   const isActive = stopwatch.status === 'running' || stopwatch.status === 'paused';
   const isEnded = stopwatch.status === 'stopped';
+  const hr = useHeartRateRecorder(stopwatch.status === 'running', stopwatch.state.endedAt);
 
   const saved = useRef(false);
   useEffect(() => {
@@ -55,9 +59,10 @@ function DistanceRun({ distanceKm }: { distanceKm: number }) {
         totalElapsedMs: stopwatch.elapsedMs,
         completed,
         distanceKm,
+        heartRate: hr.summary ?? undefined,
       })
       .catch(() => {});
-  }, [isEnded, stopwatch.state, stopwatch.elapsedMs, completed, distanceKm]);
+  }, [isEnded, stopwatch.state, stopwatch.elapsedMs, completed, distanceKm, hr.summary]);
 
   const { stop } = stopwatch;
   const finish = useCallback(() => {
@@ -105,9 +110,17 @@ function DistanceRun({ distanceKm }: { distanceKm: number }) {
             lines={[
               { label: 'Distância alvo', value: formatKm(distanceKm) },
               { label: 'Tempo', value: formatDuration(stopwatch.elapsedMs) },
-              ...(completed ? [{ label: 'Ritmo médio', value: formatPace(stopwatch.elapsedMs, distanceKm) }] : []),
+              ...(completed
+                ? [
+                    {
+                      label: 'Ritmo médio',
+                      value: formatPace(stopwatch.elapsedMs, distanceKm),
+                    },
+                  ]
+                : []),
             ]}
           />
+          {hr.summary ? <HrSummaryCard summary={hr.summary} hasZones={hr.settings !== null} /> : null}
           <AppButton title="Concluir" icon="check" size="lg" onPress={() => router.back()} />
         </>
       ) : (
@@ -127,6 +140,8 @@ function DistanceRun({ distanceKm }: { distanceKm: number }) {
             </Text>
             {stopwatch.status === 'paused' ? <Text style={styles.pausedLabel}>PAUSADO</Text> : null}
           </View>
+
+          <HeartRateLive bpm={hr.bpm} zone={hr.zone} status={hr.status} settings={hr.settings} />
 
           <View style={styles.stats}>
             <StatTile label="Ritmo se concluir agora" value={formatPace(stopwatch.elapsedMs, distanceKm)} />
@@ -156,7 +171,11 @@ function DistanceRun({ distanceKm }: { distanceKm: number }) {
 }
 
 const styles = StyleSheet.create({
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   topTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
   topSpacer: { width: 28 },
   hero: {
@@ -178,8 +197,19 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   badgeText: { color: colors.background, fontSize: 20, fontWeight: '900' },
-  time: { color: colors.text, fontSize: 96, fontWeight: '900', fontVariant: ['tabular-nums'], lineHeight: 108 },
+  time: {
+    color: colors.text,
+    fontSize: 96,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+    lineHeight: 108,
+  },
   paused: { opacity: 0.5 },
-  pausedLabel: { color: colors.textMuted, fontWeight: '800', letterSpacing: 3, marginTop: -spacing.sm },
+  pausedLabel: {
+    color: colors.textMuted,
+    fontWeight: '800',
+    letterSpacing: 3,
+    marginTop: -spacing.sm,
+  },
   stats: { flexDirection: 'row' },
 });

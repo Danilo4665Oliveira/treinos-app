@@ -7,6 +7,9 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppButton } from '@/components/AppButton';
 import { Screen } from '@/components/Screen';
 import { Body, Subtitle } from '@/components/Typography';
+import { HeartRateLive } from '@/features/heartRate/components/HeartRateLive';
+import { HrSummaryCard } from '@/features/heartRate/components/HrSummaryCard';
+import { useHeartRateRecorder } from '@/features/heartRate/hooks/useHeartRateRecorder';
 import { PhaseHero } from '@/features/runs/components/PhaseHero';
 import { RunControls } from '@/features/runs/components/RunControls';
 import { RunSummaryCard } from '@/features/runs/components/RunSummaryCard';
@@ -66,6 +69,7 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
 
   const isEnded = timer.status === 'finished' || timer.status === 'stopped';
   const isActive = timer.status === 'running' || timer.status === 'paused';
+  const hr = useHeartRateRecorder(timer.status === 'running', timer.state.endedAt);
 
   // Salva o resumo uma única vez ao terminar/parar.
   const saved = useRef(false);
@@ -81,9 +85,10 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
         completed: timer.status === 'finished',
         cycleConfig: config,
         completedCycles: completedCycles(phases, timer.phaseIndex, timer.status === 'finished'),
+        heartRate: hr.summary ?? undefined,
       })
       .catch(() => {});
-  }, [isEnded, timer.state, timer.status, timer.totalElapsedMs, timer.phaseIndex, config, phases]);
+  }, [isEnded, timer.state, timer.status, timer.totalElapsedMs, timer.phaseIndex, config, phases, hr.summary]);
 
   const confirmStop = useCallback(() => {
     Alert.alert('Encerrar treino?', 'O progresso até aqui será registrado.', [
@@ -116,7 +121,10 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
           <RunSummaryCard
             completed={timer.status === 'finished'}
             lines={[
-              { label: 'Tempo total', value: formatDuration(timer.totalElapsedMs) },
+              {
+                label: 'Tempo total',
+                value: formatDuration(timer.totalElapsedMs),
+              },
               {
                 label: 'Ciclos completos',
                 value: `${completedCycles(phases, timer.phaseIndex, timer.status === 'finished')} de ${config.cycles}`,
@@ -124,6 +132,7 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
               { label: 'Planejado', value: formatDuration(plannedMs) },
             ]}
           />
+          {hr.summary ? <HrSummaryCard summary={hr.summary} hasZones={hr.settings !== null} /> : null}
           <AppButton title="Concluir" icon="check" size="lg" onPress={() => router.back()} />
         </>
       ) : (
@@ -138,6 +147,8 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
               paused={timer.status === 'paused'}
             />
           ) : null}
+
+          <HeartRateLive bpm={hr.bpm} zone={hr.zone} status={hr.status} settings={hr.settings} />
 
           <View style={styles.stats}>
             <StatTile label="Ciclo" value={cycleLabel(timer.phase, config.cycles)} />
@@ -172,7 +183,11 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
 }
 
 const styles = StyleSheet.create({
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   topTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
   topSpacer: { width: 28 },
   stats: { flexDirection: 'row', gap: spacing.sm },

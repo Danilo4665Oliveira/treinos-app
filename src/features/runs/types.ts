@@ -1,3 +1,5 @@
+import type { HrSummary } from '../heartRate/engine/hrStats';
+
 /** Tipos de fase de um treino intervalado. */
 export type PhaseKind = 'warmup' | 'run' | 'walk' | 'cooldown';
 
@@ -39,4 +41,6 @@ export interface RunSessionSummary {
   distanceKm?: number;
   cycleConfig?: CycleRunConfig;
   completedCycles?: number;
+  /** Presente só quando havia cinta conectada. */
+  heartRate?: HrSummary;
 }

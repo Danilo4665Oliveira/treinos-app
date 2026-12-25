@@ -6,12 +6,17 @@ import { Screen } from '@/components/Screen';
 import { Body, Subtitle, Title } from '@/components/Typography';
 import { isApiConfigured } from '@/config/env';
 import { useAuth } from '@/contexts/AuthContext';
+import { useHeartRate } from '@/contexts/HeartRateContext';
+import { connectionVisuals } from '@/features/heartRate/components/connectionLabel';
+import { HrProfileForm } from '@/features/heartRate/components/HrProfileForm';
 
 export default function ProfileScreen() {
   const { status, user, signOut } = useAuth();
+  const hr = useHeartRate();
+  const hrDevice = hr.device ?? hr.savedDevice;
 
   return (
-    <Screen edges={['top', 'left', 'right']}>
+    <Screen edges={['top', 'left', 'right']} scroll>
       <Title>Perfil</Title>
       <Card>
         {status === 'authenticated' && user ? (
@@ -31,6 +36,26 @@ export default function ProfileScreen() {
             <AppButton title="Entrar ou criar conta" icon="login" onPress={() => router.push('/login')} />
           </>
         )}
+      </Card>
+
+      <Card>
+        <Subtitle>Cinta cardíaca</Subtitle>
+        <Body>
+          {hrDevice ? `${hrDevice.name} · ` : ''}
+          {connectionVisuals[hr.status].label}
+          {hr.status === 'connected' && hr.bpm !== null ? ` · ${hr.bpm} bpm` : ''}
+        </Body>
+        <AppButton
+          title={hrDevice ? 'Gerenciar cinta' : 'Conectar cinta'}
+          icon="heart-pulse"
+          variant="secondary"
+          onPress={() => router.push('/cinta')}
+        />
+      </Card>
+
+      <Card>
+        <Subtitle>Zonas de frequência cardíaca</Subtitle>
+        <HrProfileForm />
       </Card>
     </Screen>
   );

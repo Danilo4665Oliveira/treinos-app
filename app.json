@@ -9,7 +9,12 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0B0B0F",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.fitai.alunos",
+      "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "O FIT.AI usa o Bluetooth para conectar à sua cinta de frequência cardíaca.",
+        "NSBluetoothPeripheralUsageDescription": "O FIT.AI usa o Bluetooth para conectar à sua cinta de frequência cardíaca."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -18,15 +23,32 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.fitai.alunos"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-router",
-      ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false }],
-      "expo-secure-store"
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-secure-store",
+      [
+        "react-native-ble-plx",
+        {
+          "isBackgroundEnabled": false,
+          "neverForLocation": true,
+          "modes": [],
+          "bluetoothAlwaysPermission": "O FIT.AI usa o Bluetooth para conectar à sua cinta de frequência cardíaca."
+        }
+      ],
+      "expo-dev-client"
     ],
     "experiments": {
       "typedRoutes": true
