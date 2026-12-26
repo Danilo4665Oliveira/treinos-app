@@ -35,8 +35,9 @@ function capRuns(runs: readonly StoredRun[]): StoredRun[] {
   if (excess <= 0) return sorted;
   const drop = new Set<StoredRun>();
   for (let i = sorted.length - 1; i >= 0 && excess > 0; i--) {
-    if (sorted[i].ownerId) {
-      drop.add(sorted[i]);
+    const run = sorted[i];
+    if (run?.ownerId) {
+      drop.add(run);
       excess--;
     }
   }
