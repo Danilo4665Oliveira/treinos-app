@@ -149,6 +149,35 @@ describe('sincronização de corridas', () => {
     expect(await repo.list()).toEqual([expect.objectContaining({ id: 'uuid-1', ownerId: 'u1' })]);
   });
 
+  it('pendente apagada durante o envio não fica na API nem volta ao aparelho', async () => {
+    const { repo, api, server, sync } = setup();
+    const local = await repo.save(summary('2026-12-20T10:00:00.000Z'));
+    const create = api.create as jest.Mock;
+    const real = create.getMockImplementation()!;
+    let release!: () => void;
+    create.mockImplementationOnce(async (run: RunSessionSummary) => {
+      await new Promise<void>((r) => (release = r));
+      return real(run);
+    });
+    const sending = sync.syncPending('u1');
+    await new Promise((r) => setTimeout(r, 0));
+    await sync.remove(local, 'u1');
+    release();
+    await sending;
+    expect(server.size).toBe(0);
+    expect(await repo.list()).toEqual([]);
+  });
+
+  it('apagar com o id antigo depois do envio apaga a corrida enviada', async () => {
+    const { repo, api, server, sync } = setup();
+    const local = await repo.save(summary('2026-12-20T10:00:00.000Z'));
+    await sync.syncPending('u1');
+    await sync.remove(local, 'u1');
+    expect(api.remove).toHaveBeenCalledWith('uuid-1');
+    expect(server.size).toBe(0);
+    expect(await repo.list()).toEqual([]);
+  });
+
   it('corrida recusada pela API (400) fica no aparelho e não trava as outras', async () => {
     const { repo, api, sync } = setup();
     await repo.save(summary('2026-12-20T10:00:00.000Z'));

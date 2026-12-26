@@ -31,6 +31,10 @@ const visibleTo = (userId: string | null) => (r: StoredRun) =>
 
 export function createRunSync({ repo, api }: { repo: RunRepository; api: RunsApi }) {
   let inFlight: Promise<number> | null = null;
+  /** Pendentes apagadas pelo usuário: um envio em andamento não pode gravá-las (ou desfaz o que gravou). */
+  const deleted = new Set<string>();
+  /** Id local → corrida já enviada, para apagar a certa quando a tela ainda mostra o id antigo. */
+  const uploadedAs = new Map<string, StoredRun>();
 
   /** Envia as corridas pendentes; devolve quantas foram enviadas. Chamadas simultâneas compartilham o envio. */
   function syncPending(userId: string): Promise<number> {
@@ -49,16 +53,20 @@ export function createRunSync({ repo, api }: { repo: RunRepository; api: RunsApi
       }
       const uploaded = new Map(remote.map((r) => [runKey(r), r]));
       for (const listed of [...pending].reverse()) {
+        if (deleted.has(listed.id)) continue;
         try {
           const existing = uploaded.get(runKey(listed));
-          if (existing) {
-            await repo.rekey(listed.id, { ...existing, ownerId: userId });
+          const local = existing ? null : await repo.get(listed.id);
+          if (!existing && !local) continue;
+          const saved = existing ?? (await api.create(local!));
+          if (deleted.has(listed.id)) {
+            await api.remove(saved.id).catch(() => {});
             continue;
           }
-          const local = (await repo.get(listed.id)) ?? listed;
-          const created = await api.create(local);
-          await repo.rekey(local.id, { ...created, ownerId: userId });
-          sent++;
+          const run = { ...saved, ownerId: userId };
+          uploadedAs.set(listed.id, run);
+          await repo.rekey(listed.id, run);
+          if (!existing) sent++;
         } catch (e) {
           // Sem rede ou sessão expirada: para e tenta na próxima sincronização. Erro de validação (400) só pula
           // esta corrida, que continua salva no aparelho.
@@ -113,7 +121,9 @@ export function createRunSync({ repo, api }: { repo: RunRepository; api: RunsApi
   }
 
   /** Apaga na conta (se estiver lá) e no aparelho. Sem conexão, a corrida da conta não é apagada. */
-  async function remove(run: StoredRun, userId: string | null): Promise<void> {
+  async function remove(shown: StoredRun, userId: string | null): Promise<void> {
+    const run = (!shown.ownerId && uploadedAs.get(shown.id)) || shown;
+    if (!run.ownerId) deleted.add(run.id);
     if (run.ownerId) {
       if (run.ownerId !== userId) throw new Error('Entre na conta desta corrida para apagá-la.');
       await api.remove(run.id);
