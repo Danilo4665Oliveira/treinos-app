@@ -7,6 +7,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppButton } from '@/components/AppButton';
 import { Screen } from '@/components/Screen';
 import { Label, Subtitle } from '@/components/Typography';
+import { useAuth } from '@/contexts/AuthContext';
 import { HeartRateLive } from '@/features/heartRate/components/HeartRateLive';
 import { HrSummaryCard } from '@/features/heartRate/components/HrSummaryCard';
 import { useHeartRateRecorder } from '@/features/heartRate/hooks/useHeartRateRecorder';
@@ -23,7 +24,7 @@ import { useGpsTracker } from '@/features/runs/hooks/useGpsTracker';
 import { useRunFeedback } from '@/features/runs/hooks/useRunFeedback';
 import { useStopwatch } from '@/features/runs/hooks/useStopwatch';
 import { parseDistanceParam, parseSoundParam } from '@/features/runs/params';
-import { runRepository } from '@/services/runs';
+import { runRepository, runSync } from '@/services/runs';
 import { colors, radius, spacing } from '@/theme';
 import { formatDuration, formatKm, formatPace, formatPaceSeconds } from '@/utils/format';
 
@@ -52,6 +53,8 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
   const isActive = stopwatch.status === 'running' || stopwatch.status === 'paused';
   const isEnded = stopwatch.status === 'stopped';
   const hr = useHeartRateRecorder(stopwatch.status === 'running', stopwatch.state.endedAt);
+  const { status: authStatus, user } = useAuth();
+  const userId = authStatus === 'authenticated' ? (user?.id ?? null) : null;
 
   const { stop } = stopwatch;
   const onTargetReached = useCallback(
@@ -93,6 +96,10 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
             }
           : undefined,
       })
+      .then(() => {
+        // Salvo no aparelho; logado, envia para a conta em segundo plano (falhou → fica pendente e vai depois).
+        if (userId) runSync.syncPending(userId).catch(() => {});
+      })
       .catch(() => Alert.alert('Não foi possível salvar', 'A corrida não entrou no histórico deste aparelho.'));
   }, [
     isEnded,
@@ -105,6 +112,7 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
     gps.route,
     gpsDistanceKm,
     avgPace,
+    userId,
   ]);
 
   const finish = useCallback(() => {

@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, View } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
 import { Screen } from '@/components/Screen';
 import { Body, Subtitle } from '@/components/Typography';
+import { useAuth } from '@/contexts/AuthContext';
 import { HrSummaryCard } from '@/features/heartRate/components/HrSummaryCard';
 import { HR_ZONES } from '@/features/heartRate/engine/zones';
 import { RouteMap } from '@/features/runs/components/RouteMap';
@@ -12,25 +13,38 @@ import { RunSummaryCard } from '@/features/runs/components/RunSummaryCard';
 import { expandRoute } from '@/features/runs/engine/route';
 import { runDetailLines, runTitle } from '@/features/runs/history/describeRun';
 import type { StoredRun } from '@/features/runs/types';
-import { runRepository } from '@/services/runs';
+import { runSync } from '@/services/runs';
 import { colors } from '@/theme';
 import { formatDateTime } from '@/utils/format';
 
 export default function RunDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { status, user } = useAuth();
+  const userId = status === 'authenticated' ? (user?.id ?? null) : null;
   const [run, setRun] = useState<StoredRun | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const route = useMemo(() => (run?.gps?.route ? expandRoute(run.gps.route) : []), [run]);
+  const retry = useCallback(() => {
+    setError(null);
+    setRun(undefined);
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let alive = true;
-    runRepository
-      .get(String(id))
+    runSync
+      .get(String(id), userId)
       .then((r) => alive && setRun(r))
-      .catch(() => alive && setRun(null));
+      .catch((e: unknown) => {
+        if (!alive) return;
+        setError(e instanceof Error ? e.message : 'Tente novamente.');
+        setRun(null);
+      });
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, userId, attempt]);
 
   if (run === undefined) {
     return (
@@ -42,7 +56,9 @@ export default function RunDetailScreen() {
   if (run === null) {
     return (
       <Screen>
-        <Subtitle>Corrida não encontrada</Subtitle>
+        <Subtitle>{error ? 'Não foi possível carregar a corrida' : 'Corrida não encontrada'}</Subtitle>
+        {error ? <Body>{error}</Body> : null}
+        {error ? <AppButton title="Tentar de novo" icon="refresh" variant="secondary" onPress={retry} /> : null}
         <AppButton title="Voltar" onPress={() => router.back()} />
       </Screen>
     );
@@ -55,10 +71,12 @@ export default function RunDetailScreen() {
         text: 'Apagar',
         style: 'destructive',
         onPress: () => {
-          runRepository
-            .remove(run.id)
+          runSync
+            .remove(run, userId)
             .then(() => router.back())
-            .catch(() => Alert.alert('Não foi possível apagar a corrida.'));
+            .catch((e: unknown) =>
+              Alert.alert('Não foi possível apagar a corrida.', e instanceof Error ? e.message : undefined),
+            );
         },
       },
     ]);
