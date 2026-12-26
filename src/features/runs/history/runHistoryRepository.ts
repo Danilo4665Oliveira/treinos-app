@@ -25,6 +25,25 @@ export interface KeyValueStore {
 export const RUN_HISTORY_KEY = 'fitai.runs.v1';
 export const MAX_STORED_RUNS = 500;
 
+/**
+ * Ordena e aplica o limite. Corridas já salvas na conta saem primeiro (a API tem a cópia);
+ * as que só existem no aparelho só são descartadas se elas sozinhas passarem do limite.
+ */
+function capRuns(runs: readonly StoredRun[]): StoredRun[] {
+  const sorted = sortRunsNewestFirst([...runs]);
+  let excess = sorted.length - MAX_STORED_RUNS;
+  if (excess <= 0) return sorted;
+  const drop = new Set<StoredRun>();
+  for (let i = sorted.length - 1; i >= 0 && excess > 0; i--) {
+    if (sorted[i].ownerId) {
+      drop.add(sorted[i]);
+      excess--;
+    }
+  }
+  const kept = sorted.filter((r) => !drop.has(r));
+  return kept.slice(0, MAX_STORED_RUNS);
+}
+
 export function createRunId(startedAt: string, random: () => number = Math.random): string {
   const time = Date.parse(startedAt);
   const prefix = Number.isNaN(time) ? Date.now() : time;
@@ -85,7 +104,7 @@ export function createLocalRunRepository(
         while (ids.has(id)) id = newId(session.startedAt);
         const stored: StoredRun = { ...session, id };
         const listed = await storeRoute(stored);
-        return { runs: sortRunsNewestFirst([listed, ...runs]).slice(0, MAX_STORED_RUNS), result: stored };
+        return { runs: capRuns([listed, ...runs]), result: stored };
       });
     },
     async list() {
@@ -106,7 +125,7 @@ export function createLocalRunRepository(
       return update(async (runs) => {
         const byId = new Map(runs.map((r) => [r.id, r]));
         for (const run of incoming) byId.set(run.id, await storeRoute(run));
-        return { runs: sortRunsNewestFirst([...byId.values()]).slice(0, MAX_STORED_RUNS), result: undefined };
+        return { runs: capRuns([...byId.values()]), result: undefined };
       });
     },
     rekey(oldId, run) {
@@ -118,7 +137,7 @@ export function createLocalRunRepository(
         }
         const listed = await storeRoute(withRoute);
         const rest = runs.filter((r) => r.id !== oldId && r.id !== run.id);
-        return { runs: sortRunsNewestFirst([listed, ...rest]).slice(0, MAX_STORED_RUNS), result: undefined };
+        return { runs: capRuns([listed, ...rest]), result: undefined };
       });
     },
     removeMany(ids) {

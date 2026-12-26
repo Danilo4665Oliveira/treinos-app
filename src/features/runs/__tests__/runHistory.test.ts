@@ -212,6 +212,24 @@ describe('repositório local', () => {
     expect(runs.some((r) => r.id === 'r0')).toBe(false);
   });
 
+  it('o limite descarta antes as corridas da conta e preserva as que só estão no aparelho', async () => {
+    const kv = memoryStore();
+    const repo = createLocalRunRepository(kv);
+    const pending = await repo.save(session('2024-01-01T00:00:00.000Z'));
+    const base = Date.parse('2025-01-01T00:00:00.000Z');
+    await repo.put(
+      Array.from({ length: MAX_STORED_RUNS }, (_, i) => ({
+        ...session(new Date(base + i * 86_400_000).toISOString()),
+        id: `s${i}`,
+        ownerId: 'u1',
+      })),
+    );
+    const runs = await repo.list();
+    expect(runs).toHaveLength(MAX_STORED_RUNS);
+    expect(runs.some((r) => r.id === pending.id)).toBe(true);
+    expect(runs.some((r) => r.id === 's0')).toBe(false);
+  });
+
   it('createRunId usa o início da corrida e um sufixo aleatório', () => {
     const id = createRunId('2026-12-20T10:00:00.000Z', () => 0.5);
     expect(id).toMatch(/^[0-9a-z]+-[0-9a-z]{6}$/);
