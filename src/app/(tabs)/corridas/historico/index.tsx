@@ -1,16 +1,17 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { Body, Subtitle } from '@/components/Typography';
+import { useAuth } from '@/contexts/AuthContext';
 import { runDistanceKm, runPaceLabel, runTitle } from '@/features/runs/history/describeRun';
 import type { StoredRun } from '@/features/runs/types';
-import { runRepository } from '@/services/runs';
+import { runSync } from '@/services/runs';
 import { colors, radius, spacing } from '@/theme';
 import { formatDateTime, formatDuration, formatKm } from '@/utils/format';
 
-function RunRow({ run, onDelete }: { run: StoredRun; onDelete: (run: StoredRun) => void }) {
+function RunRow({ run, pending, onDelete }: { run: StoredRun; pending: boolean; onDelete: (run: StoredRun) => void }) {
   const km = runDistanceKm(run);
   const pace = runPaceLabel(run);
   const facts = [
@@ -42,6 +43,12 @@ function RunRow({ run, onDelete }: { run: StoredRun; onDelete: (run: StoredRun) 
           {formatDateTime(run.startedAt)}
           {run.completed ? '' : ' · encerrada'}
         </Text>
+        {pending ? (
+          <View style={styles.pending}>
+            <MaterialCommunityIcons name="cloud-upload-outline" size={14} color={colors.warmup} />
+            <Text style={styles.pendingText}>Só no aparelho · será enviada à conta</Text>
+          </View>
+        ) : null}
         <Text style={styles.facts}>{facts.join(' · ')}</Text>
       </View>
       <MaterialCommunityIcons name="chevron-right" size={24} color={colors.textMuted} />
@@ -50,36 +57,60 @@ function RunRow({ run, onDelete }: { run: StoredRun; onDelete: (run: StoredRun) 
 }
 
 export default function RunHistoryScreen() {
+  const { status, user } = useAuth();
+  const userId = status === 'authenticated' ? (user?.id ?? null) : null;
   const [runs, setRuns] = useState<StoredRun[] | null>(null);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const loadId = useRef(0);
+
+  const load = useCallback(async () => {
+    const id = ++loadId.current;
+    try {
+      const result = await runSync.list(userId);
+      if (id !== loadId.current) return;
+      setRuns(result.runs);
+      setRemoteError(result.remoteError);
+    } catch {
+      if (id === loadId.current) setRuns((prev) => prev ?? []);
+    }
+  }, [userId]);
 
   useFocusEffect(
     useCallback(() => {
-      let alive = true;
-      runRepository
-        .list()
-        .then((list) => alive && setRuns(list))
-        .catch(() => alive && setRuns([]));
+      load();
       return () => {
-        alive = false;
+        loadId.current++;
       };
-    }, []),
+    }, [load]),
   );
 
-  const confirmDelete = useCallback((run: StoredRun) => {
-    Alert.alert('Apagar corrida?', `${runTitle(run)}\n${formatDateTime(run.startedAt)}`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Apagar',
-        style: 'destructive',
-        onPress: () => {
-          runRepository
-            .remove(run.id)
-            .then(() => setRuns((prev) => prev?.filter((r) => r.id !== run.id) ?? null))
-            .catch(() => Alert.alert('Não foi possível apagar a corrida.'));
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  }, [load]);
+
+  const confirmDelete = useCallback(
+    (run: StoredRun) => {
+      Alert.alert('Apagar corrida?', `${runTitle(run)}\n${formatDateTime(run.startedAt)}`, [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Apagar',
+          style: 'destructive',
+          onPress: () => {
+            runSync
+              .remove(run, userId)
+              .then(() => setRuns((prev) => prev?.filter((r) => r.id !== run.id) ?? null))
+              .catch((e: unknown) =>
+                Alert.alert('Não foi possível apagar a corrida.', e instanceof Error ? e.message : undefined),
+              );
+          },
         },
-      },
-    ]);
-  }, []);
+      ]);
+    },
+    [userId],
+  );
 
   if (runs === null) {
     return (
@@ -93,15 +124,30 @@ export default function RunHistoryScreen() {
     <FlatList
       data={runs}
       keyExtractor={(r) => r.id}
-      renderItem={({ item }) => <RunRow run={item} onDelete={confirmDelete} />}
+      renderItem={({ item }) => (
+        <RunRow run={item} pending={userId !== null && !item.ownerId} onDelete={confirmDelete} />
+      )}
       contentContainerStyle={styles.list}
       style={styles.bg}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.accent} />}
+      ListHeaderComponent={
+        remoteError ? (
+          <View style={styles.banner}>
+            <MaterialCommunityIcons name="cloud-off-outline" size={18} color={colors.warmup} />
+            <Text style={styles.bannerText}>
+              Não foi possível carregar da sua conta: {remoteError} Mostrando as corridas salvas neste aparelho.
+            </Text>
+          </View>
+        ) : undefined
+      }
       ListEmptyComponent={
         <View style={styles.empty}>
           <MaterialCommunityIcons name="run" size={48} color={colors.textMuted} />
           <Subtitle>Nenhuma corrida ainda</Subtitle>
           <Body style={styles.emptyText}>
-            As corridas concluídas ou encerradas aparecem aqui, salvas neste aparelho.
+            {userId
+              ? 'As corridas concluídas ou encerradas aparecem aqui e ficam salvas na sua conta.'
+              : 'As corridas concluídas ou encerradas aparecem aqui, salvas neste aparelho. Entre para guardá-las na sua conta.'}
           </Body>
         </View>
       }
@@ -134,4 +180,15 @@ const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.lg },
   emptyText: { textAlign: 'center' },
   hint: { textAlign: 'center', marginTop: spacing.sm, fontSize: 13 },
+  pending: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pendingText: { color: colors.warmup, fontSize: 12, fontWeight: '600' },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceAlt,
+  },
+  bannerText: { flex: 1, color: colors.textMuted, fontSize: 13 },
 });

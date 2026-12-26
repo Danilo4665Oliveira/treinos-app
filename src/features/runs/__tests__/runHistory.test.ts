@@ -95,6 +95,12 @@ describe('serialização do histórico', () => {
     expect(isStoredRun({ ...fullRun, totalElapsedMs: -1 })).toBe(false);
   });
 
+  it('ownerId é opcional e, se presente, texto não vazio', () => {
+    expect(isStoredRun({ ...fullRun, ownerId: 'u1' })).toBe(true);
+    expect(isStoredRun({ ...fullRun, ownerId: '' })).toBe(false);
+    expect(isStoredRun({ ...fullRun, ownerId: 1 })).toBe(false);
+  });
+
   it('ordena do mais recente para o mais antigo', () => {
     const older = { ...fullRun, id: 'old', startedAt: '2026-01-01T00:00:00.000Z' };
     expect(parseRunHistory(serializeRunHistory([older, fullRun])).map((r) => r.id)).toEqual(['abc', 'old']);
@@ -132,6 +138,35 @@ describe('repositório local', () => {
 
     await repo.remove(saved.id);
     expect(kv.data[routeKey]).toBeUndefined();
+  });
+
+  it('put insere/substitui pelo id e mantém o trajeto já guardado', async () => {
+    const kv = memoryStore();
+    const repo = createLocalRunRepository(kv);
+    await repo.put([{ ...fullRun, id: 'r1', ownerId: 'u1' }]);
+    expect(JSON.parse(kv.data[`${RUN_HISTORY_KEY}.route.r1`]!)).toEqual(fullRun.gps!.route);
+    // lista da API vem sem trajeto: atualiza os dados sem perder o trajeto em cache
+    await repo.put([
+      { ...fullRun, id: 'r1', ownerId: 'u1', completed: false, gps: { distanceKm: 5.012, avgPaceSecPerKm: 359.2 } },
+    ]);
+    expect(await repo.list()).toHaveLength(1);
+    expect(await repo.get('r1')).toEqual({ ...fullRun, id: 'r1', ownerId: 'u1', completed: false });
+  });
+
+  it('rekey troca o id e leva o trajeto; removeMany apaga vários', async () => {
+    const kv = memoryStore();
+    const repo = createLocalRunRepository(kv);
+    const saved = await repo.save(session('2026-12-20T10:00:00.000Z', { gps: fullRun.gps }));
+    const gps = { distanceKm: 5.012, avgPaceSecPerKm: 359.2 };
+    await repo.rekey(saved.id, { ...saved, gps, id: 'uuid-1', ownerId: 'u1' });
+    expect(await repo.get(saved.id)).toBeNull();
+    expect(await repo.get('uuid-1')).toEqual({ ...saved, id: 'uuid-1', ownerId: 'u1' });
+    expect(kv.data[`${RUN_HISTORY_KEY}.route.${saved.id}`]).toBeUndefined();
+
+    await repo.save(session('2026-12-21T10:00:00.000Z'));
+    await repo.removeMany(['uuid-1']);
+    expect((await repo.list()).map((r) => r.ownerId)).toEqual([undefined]);
+    expect(kv.data[`${RUN_HISTORY_KEY}.route.uuid-1`]).toBeUndefined();
   });
 
   it('persiste entre instâncias (reabrir o app)', async () => {
@@ -175,6 +210,24 @@ describe('repositório local', () => {
     expect(runs).toHaveLength(MAX_STORED_RUNS);
     expect(runs[0]?.id).toBe(latest.id);
     expect(runs.some((r) => r.id === 'r0')).toBe(false);
+  });
+
+  it('o limite descarta antes as corridas da conta e preserva as que só estão no aparelho', async () => {
+    const kv = memoryStore();
+    const repo = createLocalRunRepository(kv);
+    const pending = await repo.save(session('2024-01-01T00:00:00.000Z'));
+    const base = Date.parse('2025-01-01T00:00:00.000Z');
+    await repo.put(
+      Array.from({ length: MAX_STORED_RUNS }, (_, i) => ({
+        ...session(new Date(base + i * 86_400_000).toISOString()),
+        id: `s${i}`,
+        ownerId: 'u1',
+      })),
+    );
+    const runs = await repo.list();
+    expect(runs).toHaveLength(MAX_STORED_RUNS);
+    expect(runs.some((r) => r.id === pending.id)).toBe(true);
+    expect(runs.some((r) => r.id === 's0')).toBe(false);
   });
 
   it('createRunId usa o início da corrida e um sufixo aleatório', () => {

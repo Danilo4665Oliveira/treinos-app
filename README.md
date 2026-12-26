@@ -79,6 +79,12 @@ O app usa a API [`bootcamp-treinos`](https://github.com/fullstackclubeducacao/bo
 | GET | `/workout-plans/:planId/days/:dayId` | Exercícios e sessões do dia |
 | POST | `/workout-plans/:planId/days/:dayId/sessions` | Iniciar sessão (409 se o dia já tem sessão; 422 se o plano está inativo) |
 | PATCH | `/workout-plans/:planId/days/:dayId/sessions/:sessionId` | Concluir sessão (`{ completedAt }`) |
+| POST | `/runs` | Enviar uma corrida (`RunSession` sem id) |
+| GET | `/runs` | Histórico da conta (sem trajeto) |
+| GET | `/runs/:runSessionId` | Detalhe com o trajeto (`null` no app se 404) |
+| DELETE | `/runs/:runSessionId` | Apagar uma corrida da conta (404 = já apagada) |
+| GET | `/me/hr-profile` | Perfil de FC da conta |
+| PUT | `/me/hr-profile` | Salvar o perfil de FC (`{ age, maxHr, restingHr }`) |
 
 ### Rodando o backend para o app
 
@@ -117,7 +123,15 @@ Durante a corrida por distância, um mapa mostra o trajeto ao vivo (linha dos po
 
 ## Histórico de corridas
 
-Cada corrida concluída ou encerrada (nos dois modos) é salva **no aparelho** (AsyncStorage): data/hora, tipo, duração, distância e ritmo (quando houver GPS) e resumo de FC (quando houver cinta). Acesse em **Corridas → Histórico**: lista da mais recente para a mais antiga, detalhe ao tocar e opção de apagar (no detalhe ou com toque longo na lista). A interface `RunRepository` já tem uma implementação via API para quando o backend expuser `/runs`.
+Cada corrida concluída ou encerrada (nos dois modos) é salva **no aparelho** (AsyncStorage): data/hora, tipo, duração, distância e ritmo (quando houver GPS) e resumo de FC (quando houver cinta). Acesse em **Corridas → Histórico**: lista da mais recente para a mais antiga (puxe para atualizar), detalhe ao tocar e opção de apagar (no detalhe ou com toque longo na lista).
+
+**Com login, as corridas também vão para a sua conta** (`/runs` da API), sempre com o aparelho primeiro:
+
+- A corrida é salva no aparelho ao terminar e, logado, enviada em seguida (`POST /runs`). Sem conexão ela fica marcada como "Só no aparelho" e é enviada na próxima sincronização (ao abrir o app, entrar na conta, terminar outra corrida ou abrir o histórico). Corridas feitas como visitante são enviadas para a conta no próximo login; as feitas com uma conta logada só vão para essa conta (outra conta que entrar no aparelho não as vê nem as recebe).
+- Depois do envio, o registro local passa a usar o id (uuid) da API. Se a resposta do `POST` se perder, o reenvio reconhece a corrida já gravada (mesmo tipo e início em `GET /runs`) e não a duplica. Por isso a lista da conta (`GET /runs`) e o aparelho se mesclam pelo id, sem duplicar, e a lista fica em cache para uso offline. O detalhe busca `GET /runs/:id` para trazer o trajeto do mapa (corridas de outro aparelho incluídas).
+- Apagar uma corrida da conta chama `DELETE /runs/:id` e depois remove do aparelho. Sem conexão, a corrida da conta não é apagada (senão voltaria na próxima sincronização).
+- O limite de 500 corridas no aparelho descarta primeiro as que já estão na conta; as que só existem no aparelho são preservadas.
+- Visitante vê só as corridas do aparelho que não pertencem a uma conta. Sessão expirada (401) leva ao login, como no resto do app.
 
 ## Cinta cardíaca (Bluetooth)
 
@@ -144,6 +158,8 @@ Tudo é configurado em `app.json` pelo config plugin do `react-native-ble-plx` e
 ### Zonas de frequência cardíaca
 
 Em **Perfil → Zonas de frequência cardíaca**, informe a idade (FCmax estimada = 220 − idade) **ou** a FC máxima medida (tem prioridade) e, opcionalmente, a FC de repouso. Com FC de repouso, as zonas usam a FC de reserva (Karvonen).
+
+Logado, o perfil fica salvo na conta (`GET/PUT /me/hr-profile`) e no aparelho, numa cópia separada por conta (ao sair, o perfil da conta deixa de aparecer). Ao entrar, vale o perfil da conta; se a conta ainda não tem perfil, o do visitante neste aparelho é enviado. Alterações feitas sem conexão ficam no aparelho e são enviadas na próxima vez.
 
 | Zona | % da FCmax |
 | --- | --- |
@@ -195,6 +211,7 @@ src/
     engine/                 # lógica pura: fases, timer intervalado, cronômetro, GPS (distância/ritmo), trajeto
     gps/                    # task de localização em segundo plano (expo-task-manager)
     history/                # serialização e repositório local do histórico
+    api/ sync/              # client de /runs e sincronização local ↔ conta
     hooks/                  # useIntervalTimer, useStopwatch, useGpsTracker, useNow, feedback
     components/             # UI das corridas
   features/heartRate/

@@ -7,6 +7,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppButton } from '@/components/AppButton';
 import { Screen } from '@/components/Screen';
 import { Body, Subtitle } from '@/components/Typography';
+import { useAuth } from '@/contexts/AuthContext';
 import { HeartRateLive } from '@/features/heartRate/components/HeartRateLive';
 import { HrSummaryCard } from '@/features/heartRate/components/HrSummaryCard';
 import { useHeartRateRecorder } from '@/features/heartRate/hooks/useHeartRateRecorder';
@@ -21,7 +22,7 @@ import { COUNTDOWN_WARNING_SECONDS, useIntervalTimer } from '@/features/runs/hoo
 import { useRunFeedback } from '@/features/runs/hooks/useRunFeedback';
 import { parseCycleParams } from '@/features/runs/params';
 import type { CycleRunConfig, Phase } from '@/features/runs/types';
-import { runRepository } from '@/services/runs';
+import { runRepository, runSync } from '@/services/runs';
 import { colors, spacing } from '@/theme';
 import { formatDuration } from '@/utils/format';
 
@@ -70,6 +71,8 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
   const isEnded = timer.status === 'finished' || timer.status === 'stopped';
   const isActive = timer.status === 'running' || timer.status === 'paused';
   const hr = useHeartRateRecorder(timer.status === 'running', timer.state.endedAt);
+  const { status: authStatus, user } = useAuth();
+  const userId = authStatus === 'authenticated' ? (user?.id ?? null) : null;
 
   // Salva o resumo uma única vez ao terminar/parar.
   const saved = useRef(false);
@@ -86,9 +89,14 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
         cycleConfig: config,
         completedCycles: completedCycles(phases, timer.phaseIndex, timer.status === 'finished'),
         heartRate: hr.summary ?? undefined,
+        pendingFor: userId ?? undefined,
+      })
+      .then(() => {
+        // Salvo no aparelho; logado, envia para a conta em segundo plano (falhou → fica pendente e vai depois).
+        if (userId) runSync.syncPending(userId).catch(() => {});
       })
       .catch(() => Alert.alert('Não foi possível salvar', 'A corrida não entrou no histórico deste aparelho.'));
-  }, [isEnded, timer.state, timer.status, timer.totalElapsedMs, timer.phaseIndex, config, phases, hr.summary]);
+  }, [isEnded, timer.state, timer.status, timer.totalElapsedMs, timer.phaseIndex, config, phases, hr.summary, userId]);
 
   const confirmStop = useCallback(() => {
     Alert.alert('Encerrar treino?', 'O progresso até aqui será registrado.', [

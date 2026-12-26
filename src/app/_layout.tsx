@@ -3,10 +3,12 @@ import '@/features/runs/gps/backgroundLocation';
 
 import { DarkTheme, SplashScreen, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { HeartRateProvider } from '@/contexts/HeartRateContext';
 import { HrProfileProvider } from '@/contexts/HrProfileContext';
+import { runSync } from '@/services/runs';
 import { colors } from '@/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -24,7 +26,12 @@ const theme = {
 };
 
 function RootNavigator() {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
+  const userId = status === 'authenticated' ? (user?.id ?? null) : null;
+  // Logado (ao abrir o app ou entrar): envia as corridas salvas só no aparelho.
+  useEffect(() => {
+    if (userId) runSync.syncPending(userId).catch(() => {});
+  }, [userId]);
   if (status !== 'loading') SplashScreen.hide();
   const inApp = status === 'authenticated' || status === 'guest';
 
