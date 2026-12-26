@@ -23,7 +23,9 @@ export interface RunListResult {
 /** Falha de rede/servidor que não deve apagar nem duplicar nada: tenta de novo depois. */
 const isTransient = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.status === 401 || e.status >= 500;
 
-const visibleTo = (userId: string | null) => (r: StoredRun) => !r.ownerId || r.ownerId === userId;
+/** Da conta logada, ou pendente feita por ela ou como visitante. Corridas de outra conta nunca aparecem. */
+const visibleTo = (userId: string | null) => (r: StoredRun) =>
+  r.ownerId ? r.ownerId === userId : !r.pendingFor || r.pendingFor === userId;
 
 export function createRunSync({ repo, api }: { repo: RunRepository; api: RunsApi }) {
   let inFlight: Promise<number> | null = null;
@@ -33,7 +35,7 @@ export function createRunSync({ repo, api }: { repo: RunRepository; api: RunsApi
     if (inFlight) return inFlight;
     inFlight = (async () => {
       let sent = 0;
-      const pending = (await repo.list()).filter((r) => !r.ownerId);
+      const pending = (await repo.list()).filter((r) => !r.ownerId && visibleTo(userId)(r));
       for (const listed of [...pending].reverse()) {
         const local = (await repo.get(listed.id)) ?? listed;
         try {
@@ -65,7 +67,7 @@ export function createRunSync({ repo, api }: { repo: RunRepository; api: RunsApi
       if (gone.length > 0) await repo.removeMany(gone);
       const owned = remote.map((r) => ({ ...r, ownerId: userId }));
       await repo.put(owned);
-      const pending = local.filter((r) => !r.ownerId && !remoteIds.has(r.id));
+      const pending = local.filter((r) => !r.ownerId && visibleTo(userId)(r) && !remoteIds.has(r.id));
       return { runs: sortRunsNewestFirst([...owned, ...pending]), remoteError: null };
     } catch (e) {
       const runs = (await repo.list()).filter(visibleTo(userId));

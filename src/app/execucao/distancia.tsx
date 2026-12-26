@@ -88,6 +88,7 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
         completed,
         distanceKm,
         heartRate: hr.summary ?? undefined,
+        pendingFor: userId ?? undefined,
         gps: gps.used
           ? {
               distanceKm: Math.round(gpsDistanceKm * 1000) / 1000,

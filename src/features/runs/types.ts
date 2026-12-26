@@ -61,4 +61,6 @@ export interface StoredRun extends RunSessionSummary {
   id: string;
   /** Conta (id do usuário) em que a corrida está salva na API; ausente = só no aparelho, aguardando envio. */
   ownerId?: string;
+  /** Pendente feita com esta conta logada: só ela pode recebê-la (sem o campo = feita como visitante). */
+  pendingFor?: string;
 }

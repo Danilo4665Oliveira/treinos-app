@@ -54,6 +54,7 @@ export function isStoredRun(v: unknown): v is StoredRun {
     typeof v.id === 'string' &&
     v.id.length > 0 &&
     optional(v.ownerId, (o) => typeof o === 'string' && o.length > 0) &&
+    optional(v.pendingFor, (o) => typeof o === 'string' && o.length > 0) &&
     (v.type === 'distance' || v.type === 'cycles') &&
     isDate(v.startedAt) &&
     isDate(v.endedAt) &&

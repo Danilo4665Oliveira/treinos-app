@@ -89,6 +89,7 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
         cycleConfig: config,
         completedCycles: completedCycles(phases, timer.phaseIndex, timer.status === 'finished'),
         heartRate: hr.summary ?? undefined,
+        pendingFor: userId ?? undefined,
       })
       .then(() => {
         // Salvo no aparelho; logado, envia para a conta em segundo plano (falhou → fica pendente e vai depois).

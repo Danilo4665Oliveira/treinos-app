@@ -174,6 +174,17 @@ describe('sincronização de corridas', () => {
     expect(api.create).not.toHaveBeenCalled();
   });
 
+  it('pendente feita com outra conta não vai para esta nem aparece; a de visitante vai', async () => {
+    const { repo, api, sync } = setup();
+    await repo.save({ ...summary('2026-12-20T10:00:00.000Z'), pendingFor: 'outra' });
+    await repo.save(summary('2026-12-21T10:00:00.000Z'));
+    expect((await sync.list(null)).runs).toHaveLength(1);
+    expect(await sync.syncPending('u1')).toBe(1);
+    expect(api.create).toHaveBeenCalledTimes(1);
+    expect((await sync.list('u1')).runs.map((r) => r.startedAt)).toEqual(['2026-12-21T10:00:00.000Z']);
+    expect(await sync.syncPending('outra')).toBe(1);
+  });
+
   it('detalhe: busca na API com o trajeto e guarda em cache; 404 remove do aparelho', async () => {
     const { server, sync, setOffline } = setup();
     server.set('uuid-9', {

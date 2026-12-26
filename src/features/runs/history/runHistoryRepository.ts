@@ -3,7 +3,7 @@ import { isRoute, parseRunHistory, serializeRunHistory, sortRunsNewestFirst } fr
 
 /** Persistência das sessões de corrida no aparelho (cache local e fila de envio para a API). */
 export interface RunRepository {
-  save(session: RunSessionSummary): Promise<StoredRun>;
+  save(session: RunSessionSummary & Pick<StoredRun, 'pendingFor'>): Promise<StoredRun>;
   /** Mais recentes primeiro. */
   list(): Promise<StoredRun[]>;
   get(id: string): Promise<StoredRun | null>;
