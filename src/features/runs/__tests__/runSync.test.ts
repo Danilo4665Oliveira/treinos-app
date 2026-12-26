@@ -133,6 +133,22 @@ describe('sincronização de corridas', () => {
     expect(await sync.syncPending('u1')).toBe(1);
   });
 
+  it('POST gravado com a resposta perdida não vira duplicata no reenvio', async () => {
+    const { repo, api, server, sync } = setup();
+    await repo.save(summary('2026-12-20T10:00:00.000Z'));
+    const create = api.create as jest.Mock;
+    const real = create.getMockImplementation()!;
+    create.mockImplementationOnce(async (run: RunSessionSummary) => {
+      await real(run);
+      throw new ApiError('sem rede', 0);
+    });
+    expect(await sync.syncPending('u1')).toBe(0);
+    expect(server.size).toBe(1);
+    await sync.syncPending('u1');
+    expect(server.size).toBe(1);
+    expect(await repo.list()).toEqual([expect.objectContaining({ id: 'uuid-1', ownerId: 'u1' })]);
+  });
+
   it('corrida recusada pela API (400) fica no aparelho e não trava as outras', async () => {
     const { repo, api, sync } = setup();
     await repo.save(summary('2026-12-20T10:00:00.000Z'));

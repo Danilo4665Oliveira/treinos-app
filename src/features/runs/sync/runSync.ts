@@ -23,6 +23,8 @@ export interface RunListResult {
 /** Falha de rede/servidor que não deve apagar nem duplicar nada: tenta de novo depois. */
 const isTransient = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.status === 401 || e.status >= 500;
 
+const runKey = (r: StoredRun) => `${r.type}|${Date.parse(r.startedAt)}`;
+
 /** Da conta logada, ou pendente feita por ela ou como visitante. Corridas de outra conta nunca aparecem. */
 const visibleTo = (userId: string | null) => (r: StoredRun) =>
   r.ownerId ? r.ownerId === userId : !r.pendingFor || r.pendingFor === userId;
@@ -36,9 +38,24 @@ export function createRunSync({ repo, api }: { repo: RunRepository; api: RunsApi
     inFlight = (async () => {
       let sent = 0;
       const pending = (await repo.list()).filter((r) => !r.ownerId && visibleTo(userId)(r));
+      if (pending.length === 0) return 0;
+      // Um POST que gravou mas cuja resposta se perdeu não pode virar duplicata: a API não tem chave de
+      // idempotência, então a corrida já enviada é reconhecida pelo tipo + instante de início.
+      let remote: StoredRun[];
+      try {
+        remote = await api.list();
+      } catch {
+        return 0;
+      }
+      const uploaded = new Map(remote.map((r) => [runKey(r), r]));
       for (const listed of [...pending].reverse()) {
-        const local = (await repo.get(listed.id)) ?? listed;
         try {
+          const existing = uploaded.get(runKey(listed));
+          if (existing) {
+            await repo.rekey(listed.id, { ...existing, ownerId: userId });
+            continue;
+          }
+          const local = (await repo.get(listed.id)) ?? listed;
           const created = await api.create(local);
           await repo.rekey(local.id, { ...created, ownerId: userId });
           sent++;
