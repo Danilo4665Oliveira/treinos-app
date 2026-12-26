@@ -28,8 +28,7 @@ export interface DistanceRunConfig {
 export type RunType = 'distance' | 'cycles';
 
 /**
- * Resumo de uma sessão de corrida concluída.
- * Formato pensado para ser enviado à API no futuro (POST /runs, por exemplo).
+ * Resumo de uma sessão de corrida concluída — mesmo formato do corpo de `POST /runs` da API.
  */
 export interface RunSessionSummary {
   type: RunType;
@@ -58,5 +57,8 @@ export interface GpsRunSummary {
 
 /** Corrida salva no histórico local. */
 export interface StoredRun extends RunSessionSummary {
+  /** Id local (corrida ainda não enviada) ou o uuid da API (corrida sincronizada). */
   id: string;
+  /** Conta (id do usuário) em que a corrida está salva na API; ausente = só no aparelho, aguardando envio. */
+  ownerId?: string;
 }
