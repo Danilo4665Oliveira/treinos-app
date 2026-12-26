@@ -3,6 +3,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
 import { Label } from '@/components/Typography';
+import { useAuth } from '@/contexts/AuthContext';
 import { useHrProfile } from '@/contexts/HrProfileContext';
 import { colors, radius, spacing } from '@/theme';
 import { estimateMaxHr, HR_LIMITS, resolveHrSettings, zoneRanges, type HrProfile } from '../engine/zones';
@@ -21,6 +22,7 @@ function parseField(text: string, { min, max }: { min: number; max: number }): n
 /** Idade, FCmax (opcional, prioritária) e FC de repouso (opcional) + faixas das zonas. */
 export function HrProfileForm() {
   const { profile, settings, saveProfile } = useHrProfile();
+  const { status } = useAuth();
   const [age, setAge] = useState(toText(profile.age));
   const [maxHr, setMaxHr] = useState(toText(profile.maxHr));
   const [restingHr, setRestingHr] = useState(toText(profile.restingHr));
@@ -57,8 +59,18 @@ export function HrProfileForm() {
       setMessage(`A FC de repouso deve ser menor que a FC máxima (${resolved.maxHr} bpm).`);
       return;
     }
-    await saveProfile(next);
-    setMessage('Perfil salvo.');
+    try {
+      const savedTo = await saveProfile(next);
+      setMessage(
+        savedTo === 'account'
+          ? 'Perfil salvo na sua conta.'
+          : status === 'authenticated'
+            ? 'Salvo no aparelho. Sem conexão com a conta agora: o perfil será enviado depois.'
+            : 'Perfil salvo neste aparelho.',
+      );
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'Não foi possível salvar o perfil.');
+    }
   };
 
   const ageNum = Number(age);
@@ -76,7 +88,7 @@ export function HrProfileForm() {
       </View>
       <Label>
         Deixe a FC máxima vazia para estimar por 220 − idade. Com FC de repouso, as zonas usam a FC de reserva
-        (Karvonen).
+        (Karvonen).{status === 'authenticated' ? ' O perfil fica salvo na sua conta.' : ''}
       </Label>
       <AppButton title="Salvar perfil" icon="content-save" onPress={save} />
       {message ? <Text style={styles.message}>{message}</Text> : null}
