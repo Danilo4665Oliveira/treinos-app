@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "FIT.AI Alunos",
+    "name": "FIT",
     "slug": "treinos-app",
     "scheme": "treinosapp",
     "version": "1.0.0",
@@ -57,11 +57,22 @@
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
         }
-      ],
-      "expo-dev-client"
+      ]
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "androidGoogleMapsConfigured": false,
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "8c04a696-6b12-4eb0-b80f-ca1894c53ad9"
+      }
+    },
+    "owner": "danilo4665"
   }
 }

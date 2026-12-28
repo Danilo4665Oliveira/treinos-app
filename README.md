@@ -20,7 +20,7 @@ cp .env.example .env   # opcional: só é necessário para login e para a aba Tr
 
 ## Development build (dev client)
 
-O projeto usa [Continuous Native Generation](https://docs.expo.dev/workflow/continuous-native-generation/): as pastas `android/` e `ios/` **não são versionadas**; são geradas a partir do `app.json` (plugins `expo-dev-client` e `react-native-ble-plx`). Não edite essas pastas à mão.
+O projeto usa [Continuous Native Generation](https://docs.expo.dev/workflow/continuous-native-generation/): as pastas `android/` e `ios/` **não são versionadas**; são geradas a partir do `app.json` (plugins como `react-native-ble-plx`, `expo-location` e `react-native-maps`). Não edite essas pastas à mão.
 
 ### Opção A — build local (celular conectado via USB)
 
