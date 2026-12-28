@@ -1,5 +1,9 @@
+import type { ZoneBand } from '@/features/heartRate/engine/zoneCoach';
+import type { HrZoneId } from '@/features/heartRate/engine/zones';
 import type { CycleRunConfig } from './types';
 import { MAX_CYCLES } from './engine/phases';
+
+const ZONE_ID = { min: 1, max: 5 } as const;
 
 /**
  * Serialização da configuração das corridas para parâmetros de rota
@@ -70,4 +74,24 @@ export function parseDistanceParam(params: RouteParams): number | null {
 export function parseSoundParam(params: RouteParams): boolean {
   const raw = params.som;
   return (Array.isArray(raw) ? raw[0] : raw) !== '0';
+}
+
+/** Parâmetros do treinador de zona por voz. Sem faixa/voz, retorna vazio. */
+export function zoneCoachToParams(band: ZoneBand | null, voice: boolean): Record<string, string> {
+  if (!band || !voice) return {};
+  return { zmin: String(band.min), zmax: String(band.max), voz: '1' };
+}
+
+/** Faixa-alvo (zmin..zmax, 1–5, min <= max). Null se ausente ou inválida. */
+export function parseZoneBandParam(params: RouteParams): ZoneBand | null {
+  const min = readInt(params, 'zmin');
+  const max = readInt(params, 'zmax');
+  if (!inRange(min, ZONE_ID) || !inRange(max, ZONE_ID) || min > max) return null;
+  return { min: min as HrZoneId, max: max as HrZoneId };
+}
+
+/** Treinador por voz ligado apenas com `voz=1`. */
+export function parseVoiceParam(params: RouteParams): boolean {
+  const raw = params.voz;
+  return (Array.isArray(raw) ? raw[0] : raw) === '1';
 }

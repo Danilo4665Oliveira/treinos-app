@@ -10,7 +10,10 @@ import { Body, Subtitle } from '@/components/Typography';
 import { useAuth } from '@/contexts/AuthContext';
 import { HeartRateLive } from '@/features/heartRate/components/HeartRateLive';
 import { HrSummaryCard } from '@/features/heartRate/components/HrSummaryCard';
+import { ZoneTargetBanner } from '@/features/heartRate/components/ZoneTargetBanner';
+import type { ZoneBand } from '@/features/heartRate/engine/zoneCoach';
 import { useHeartRateRecorder } from '@/features/heartRate/hooks/useHeartRateRecorder';
+import { useZoneCoach } from '@/features/heartRate/hooks/useZoneCoach';
 import { PhaseHero } from '@/features/runs/components/PhaseHero';
 import { RunControls } from '@/features/runs/components/RunControls';
 import { RunSummaryCard } from '@/features/runs/components/RunSummaryCard';
@@ -20,7 +23,7 @@ import { buildCyclePhases, totalPhasesDuration } from '@/features/runs/engine/ph
 import { useConfirmExit } from '@/features/runs/hooks/useConfirmExit';
 import { COUNTDOWN_WARNING_SECONDS, useIntervalTimer } from '@/features/runs/hooks/useIntervalTimer';
 import { useRunFeedback } from '@/features/runs/hooks/useRunFeedback';
-import { parseCycleParams } from '@/features/runs/params';
+import { parseCycleParams, parseVoiceParam, parseZoneBandParam } from '@/features/runs/params';
 import type { CycleRunConfig, Phase } from '@/features/runs/types';
 import { runRepository, runSync } from '@/services/runs';
 import { colors, spacing } from '@/theme';
@@ -29,6 +32,8 @@ import { formatDuration } from '@/utils/format';
 export default function CycleRunScreen() {
   const params = useLocalSearchParams();
   const parsed = useMemo(() => parseCycleParams(params), [params]);
+  const band = useMemo(() => parseZoneBandParam(params), [params]);
+  const voice = parseVoiceParam(params);
 
   if (!parsed) {
     return (
@@ -38,7 +43,7 @@ export default function CycleRunScreen() {
       </Screen>
     );
   }
-  return <CycleRun config={parsed.config} sound={parsed.sound} />;
+  return <CycleRun config={parsed.config} sound={parsed.sound} band={band} voice={voice} />;
 }
 
 function cycleLabel(phase: Phase | null, totalCycles: number) {
@@ -56,7 +61,17 @@ function completedCycles(phases: readonly Phase[], phaseIndex: number, finished:
   return current?.cycle === done ? done - 1 : done;
 }
 
-function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean }) {
+function CycleRun({
+  config,
+  sound,
+  band,
+  voice,
+}: {
+  config: CycleRunConfig;
+  sound: boolean;
+  band: ZoneBand | null;
+  voice: boolean;
+}) {
   useKeepAwake();
   const phases = useMemo(() => buildCyclePhases(config), [config]);
   const plannedMs = useMemo(() => totalPhasesDuration(phases), [phases]);
@@ -71,6 +86,12 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
   const isEnded = timer.status === 'finished' || timer.status === 'stopped';
   const isActive = timer.status === 'running' || timer.status === 'paused';
   const hr = useHeartRateRecorder(timer.status === 'running', timer.state.endedAt);
+  const zoneId = hr.bpm !== null && hr.settings ? (hr.zone?.id ?? 0) : null;
+  useZoneCoach({
+    zoneId,
+    band,
+    enabled: voice && band !== null && hr.settings !== null && timer.status === 'running',
+  });
   const { status: authStatus, user } = useAuth();
   const userId = authStatus === 'authenticated' ? (user?.id ?? null) : null;
 
@@ -157,6 +178,8 @@ function CycleRun({ config, sound }: { config: CycleRunConfig; sound: boolean })
           ) : null}
 
           <HeartRateLive bpm={hr.bpm} zone={hr.zone} status={hr.status} settings={hr.settings} />
+
+          {band && voice ? <ZoneTargetBanner band={band} zoneId={zoneId} settings={hr.settings} /> : null}
 
           <View style={styles.stats}>
             <StatTile label="Ciclo" value={cycleLabel(timer.phase, config.cycles)} />

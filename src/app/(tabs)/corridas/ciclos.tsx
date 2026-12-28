@@ -7,10 +7,13 @@ import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { Stepper } from '@/components/Stepper';
 import { Body, Label, Subtitle } from '@/components/Typography';
+import { useHrProfile } from '@/contexts/HrProfileContext';
+import { ZoneBandPicker } from '@/features/heartRate/components/ZoneBandPicker';
+import type { ZoneBand } from '@/features/heartRate/engine/zoneCoach';
 import { DurationStepper } from '@/features/runs/components/DurationStepper';
 import { ToggleRow } from '@/features/runs/components/ToggleRow';
 import { buildCyclePhases, totalPhasesDuration } from '@/features/runs/engine/phases';
-import { cycleConfigToParams, LIMITS } from '@/features/runs/params';
+import { cycleConfigToParams, LIMITS, zoneCoachToParams } from '@/features/runs/params';
 import type { CycleRunConfig } from '@/features/runs/types';
 import { phaseVisuals, spacing } from '@/theme';
 import { formatDuration } from '@/utils/format';
@@ -24,6 +27,9 @@ export default function CyclesSetupScreen() {
   const [cooldownOn, setCooldownOn] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(180);
   const [sound, setSound] = useState(true);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [band, setBand] = useState<ZoneBand>({ min: 2, max: 3 });
+  const { settings } = useHrProfile();
 
   const config: CycleRunConfig = {
     cycles,
@@ -35,7 +41,10 @@ export default function CyclesSetupScreen() {
   const totalMs = totalPhasesDuration(buildCyclePhases(config));
 
   const start = () => {
-    router.push({ pathname: '/execucao/ciclos', params: cycleConfigToParams(config, sound) });
+    router.push({
+      pathname: '/execucao/ciclos',
+      params: { ...cycleConfigToParams(config, sound), ...zoneCoachToParams(voiceOn ? band : null, voiceOn) },
+    });
   };
 
   return (
@@ -80,6 +89,17 @@ export default function CyclesSetupScreen() {
       <Card>
         <ToggleRow label="Sons nas transições" value={sound} onChange={setSound} />
         <Body>A vibração (haptics) fica sempre ativa.</Body>
+      </Card>
+
+      <Card>
+        <ToggleRow label="Treinador por voz" value={voiceOn} onChange={setVoiceOn} />
+        {voiceOn ? (
+          <>
+            <Label>Zona-alvo</Label>
+            <ZoneBandPicker band={band} onChange={setBand} settings={settings} />
+            <Body>Durante o treino, a voz avisa pra acelerar ou segurar o ritmo conforme sua frequência cardíaca.</Body>
+          </>
+        ) : null}
       </Card>
 
       <View style={styles.summary}>

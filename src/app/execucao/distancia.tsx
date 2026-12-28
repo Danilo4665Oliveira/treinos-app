@@ -1,7 +1,7 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '@/components/AppButton';
@@ -10,7 +10,10 @@ import { Label, Subtitle } from '@/components/Typography';
 import { useAuth } from '@/contexts/AuthContext';
 import { HeartRateLive } from '@/features/heartRate/components/HeartRateLive';
 import { HrSummaryCard } from '@/features/heartRate/components/HrSummaryCard';
+import { ZoneTargetBanner } from '@/features/heartRate/components/ZoneTargetBanner';
+import type { ZoneBand } from '@/features/heartRate/engine/zoneCoach';
 import { useHeartRateRecorder } from '@/features/heartRate/hooks/useHeartRateRecorder';
+import { useZoneCoach } from '@/features/heartRate/hooks/useZoneCoach';
 import { averagePaceSecPerKm, currentPaceSecPerKm } from '@/features/runs/engine/gpsTrack';
 import { GpsStatusCard } from '@/features/runs/components/GpsStatusCard';
 import { RouteMap } from '@/features/runs/components/RouteMap';
@@ -23,7 +26,7 @@ import { useConfirmExit } from '@/features/runs/hooks/useConfirmExit';
 import { useGpsTracker } from '@/features/runs/hooks/useGpsTracker';
 import { useRunFeedback } from '@/features/runs/hooks/useRunFeedback';
 import { useStopwatch } from '@/features/runs/hooks/useStopwatch';
-import { parseDistanceParam, parseSoundParam } from '@/features/runs/params';
+import { parseDistanceParam, parseSoundParam, parseVoiceParam, parseZoneBandParam } from '@/features/runs/params';
 import { runRepository, runSync } from '@/services/runs';
 import { colors, radius, spacing } from '@/theme';
 import { formatDuration, formatKm, formatPace, formatPaceSeconds } from '@/utils/format';
@@ -32,6 +35,8 @@ export default function DistanceRunScreen() {
   const params = useLocalSearchParams();
   const distanceKm = parseDistanceParam(params);
   const sound = parseSoundParam(params);
+  const band = useMemo(() => parseZoneBandParam(params), [params]);
+  const voice = parseVoiceParam(params);
 
   if (distanceKm === null) {
     return (
@@ -41,10 +46,20 @@ export default function DistanceRunScreen() {
       </Screen>
     );
   }
-  return <DistanceRun distanceKm={distanceKm} sound={sound} />;
+  return <DistanceRun distanceKm={distanceKm} sound={sound} band={band} voice={voice} />;
 }
 
-function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean }) {
+function DistanceRun({
+  distanceKm,
+  sound,
+  band,
+  voice,
+}: {
+  distanceKm: number;
+  sound: boolean;
+  band: ZoneBand | null;
+  voice: boolean;
+}) {
   useKeepAwake();
   const stopwatch = useStopwatch();
   const feedback = useRunFeedback(sound);
@@ -53,6 +68,12 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
   const isActive = stopwatch.status === 'running' || stopwatch.status === 'paused';
   const isEnded = stopwatch.status === 'stopped';
   const hr = useHeartRateRecorder(stopwatch.status === 'running', stopwatch.state.endedAt);
+  const zoneId = hr.bpm !== null && hr.settings ? (hr.zone?.id ?? 0) : null;
+  useZoneCoach({
+    zoneId,
+    band,
+    enabled: voice && band !== null && hr.settings !== null && stopwatch.status === 'running',
+  });
   const { status: authStatus, user } = useAuth();
   const userId = authStatus === 'authenticated' ? (user?.id ?? null) : null;
 
@@ -218,6 +239,8 @@ function DistanceRun({ distanceKm, sound }: { distanceKm: number; sound: boolean
           </View>
 
           <HeartRateLive bpm={hr.bpm} zone={hr.zone} status={hr.status} settings={hr.settings} />
+
+          {band && voice ? <ZoneTargetBanner band={band} zoneId={zoneId} settings={hr.settings} /> : null}
 
           <GpsStatusCard gps={gps} />
 

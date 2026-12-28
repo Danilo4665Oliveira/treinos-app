@@ -6,8 +6,12 @@ import { AppButton } from '@/components/AppButton';
 import { Card } from '@/components/Card';
 import { Screen } from '@/components/Screen';
 import { Body, Label } from '@/components/Typography';
+import { useHrProfile } from '@/contexts/HrProfileContext';
+import { ZoneBandPicker } from '@/features/heartRate/components/ZoneBandPicker';
+import type { ZoneBand } from '@/features/heartRate/engine/zoneCoach';
 import { OptionChip } from '@/features/runs/components/OptionChip';
 import { ToggleRow } from '@/features/runs/components/ToggleRow';
+import { zoneCoachToParams } from '@/features/runs/params';
 import { colors, radius, spacing } from '@/theme';
 import { formatKm, parseDistanceKm } from '@/utils/format';
 
@@ -17,6 +21,9 @@ export default function DistanceSetupScreen() {
   const [preset, setPreset] = useState<number | 'custom'>(5);
   const [customText, setCustomText] = useState('');
   const [sound, setSound] = useState(true);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [band, setBand] = useState<ZoneBand>({ min: 2, max: 3 });
+  const { settings } = useHrProfile();
 
   const customKm = parseDistanceKm(customText);
   const distanceKm = preset === 'custom' ? customKm : preset;
@@ -24,7 +31,10 @@ export default function DistanceSetupScreen() {
 
   const start = () => {
     if (distanceKm === null) return;
-    router.push({ pathname: '/execucao/distancia', params: { km: String(distanceKm), som: sound ? '1' : '0' } });
+    router.push({
+      pathname: '/execucao/distancia',
+      params: { km: String(distanceKm), som: sound ? '1' : '0', ...zoneCoachToParams(voiceOn ? band : null, voiceOn) },
+    });
   };
 
   return (
@@ -58,6 +68,17 @@ export default function DistanceSetupScreen() {
 
       <Card>
         <ToggleRow label="Som ao atingir a meta" value={sound} onChange={setSound} />
+      </Card>
+
+      <Card>
+        <ToggleRow label="Treinador por voz" value={voiceOn} onChange={setVoiceOn} />
+        {voiceOn ? (
+          <>
+            <Label>Zona-alvo</Label>
+            <ZoneBandPicker band={band} onChange={setBand} settings={settings} />
+            <Body>Durante a corrida, a voz avisa pra acelerar ou segurar o ritmo conforme sua frequência cardíaca.</Body>
+          </>
+        ) : null}
       </Card>
 
       <Body>
