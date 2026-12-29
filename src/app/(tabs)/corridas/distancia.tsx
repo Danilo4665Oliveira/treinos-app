@@ -76,7 +76,10 @@ export default function DistanceSetupScreen() {
           <>
             <Label>Zona-alvo</Label>
             <ZoneBandPicker band={band} onChange={setBand} settings={settings} />
-            <Body>Durante a corrida, a voz avisa pra acelerar ou segurar o ritmo conforme sua frequência cardíaca.</Body>
+            <Body>
+              Com o GPS, a voz anuncia seu ritmo a cada quilômetro. Com a cinta de frequência cardíaca, também avisa pra
+              acelerar ou segurar o ritmo conforme a zona-alvo acima.
+            </Body>
           </>
         ) : null}
       </Card>

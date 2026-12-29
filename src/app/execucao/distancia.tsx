@@ -24,6 +24,7 @@ import { RunSummaryCard } from '@/features/runs/components/RunSummaryCard';
 import { StatTile } from '@/features/runs/components/StatTile';
 import { useConfirmExit } from '@/features/runs/hooks/useConfirmExit';
 import { useGpsTracker } from '@/features/runs/hooks/useGpsTracker';
+import { usePaceCoach } from '@/features/runs/hooks/usePaceCoach';
 import { useRunFeedback } from '@/features/runs/hooks/useRunFeedback';
 import { useStopwatch } from '@/features/runs/hooks/useStopwatch';
 import { parseDistanceParam, parseSoundParam, parseVoiceParam, parseZoneBandParam } from '@/features/runs/params';
@@ -94,6 +95,11 @@ function DistanceRun({
   });
   const gpsDistanceKm = gps.track.distanceM / 1000;
   const avgPace = averagePaceSecPerKm(stopwatch.elapsedMs, gps.track.distanceM);
+  usePaceCoach({
+    distanceM: gps.track.distanceM,
+    elapsedMs: stopwatch.elapsedMs,
+    enabled: voice && gps.used && stopwatch.status === 'running',
+  });
 
   const saved = useRef(false);
   useEffect(() => {
